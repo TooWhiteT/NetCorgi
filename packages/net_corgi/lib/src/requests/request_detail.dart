@@ -4,6 +4,7 @@ import 'package:net_corgi_core/net_corgi_core.dart';
 import '../common/labels.dart';
 import '../controller/controller.dart';
 import 'payload_view.dart';
+import 'request_address.dart';
 import 'request_labels.dart';
 
 /// 带概览、请求和响应三个页签的完整请求详情页。
@@ -36,7 +37,7 @@ final class NetRequestDetail extends StatelessWidget {
   /// 区分重新启用后可能存在的同编号请求。
   final int? _generation;
 
-  /// 进行中请求自动随记录更新，已清空或淘汰的记录不再提供正文。
+  /// 标题沿用列表的路径展示，清空或淘汰记录后不再提供详情。
   @override
   Widget build(BuildContext context) {
     final owner = controller ?? NetCorgiController.shared;
@@ -60,7 +61,7 @@ final class NetRequestDetail extends StatelessWidget {
           child: Scaffold(
             appBar: AppBar(
               title: Text(
-                '${record.method} ${record.uri.path}',
+                '${record.method} ${record.pathText(context)}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -111,7 +112,7 @@ final class _Overview extends StatelessWidget {
   /// 该次请求的脱敏摘要。
   final RequestRecord record;
 
-  /// 支持复制安全的 URL、错误类别与规则结果。
+  /// 顶部提供脱敏地址的快捷复制，下方展示可选取的诊断字段。
   @override
   Widget build(BuildContext context) {
     final result = record.result;
@@ -147,21 +148,7 @@ final class _Overview extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainer,
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: SelectableText(
-              '${record.method} ${record.uri}',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontFamily: 'monospace',
-              ),
-            ),
-          ),
-        ),
+        RequestAddress(record: record),
         const SizedBox(height: 14),
         for (final (label, value) in rows)
           Padding(

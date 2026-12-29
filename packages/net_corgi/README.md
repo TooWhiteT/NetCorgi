@@ -23,11 +23,13 @@ Widget inspectorButton(NetCorgiController controller) {
 
 | 组件 | 用途 |
 |---|---|
-| `NetRequestList` | 按路径、域名、方法、客户端和状态筛选，支持暂停和清空 |
-| `NetRequestDetail` | 查看概览、请求与响应，切换原始快照和交付快照 |
+| `NetRequestList` | 按路径、域名、方法、客户端和状态筛选，长按请求行复制路径，支持暂停和清空 |
+| `NetRequestDetail` | 在概览复制域名、路径、查询参数或完整 URL，查看请求与响应，切换原始快照和交付快照 |
 | `NetJsonViewer` | 展开、搜索和复制传入的 JSON 值。只传入允许展示的脱敏数据 |
 | `NetResponseEditor` | 从脱敏响应创建草稿，保存的 Mock 或 Rewrite 仅影响后续请求 |
 | `NetMockRuleList` | 新增、复制、排序、启停或删除规则，核对命中次数 |
+
+例如，长按 `GET https://api.example.test:8443/products?page=2` 对应的请求行会复制 `/products`。点按进入概览后，域名旁的按钮只复制 `api.example.test`，「复制完整 URL」会保留协议、端口和脱敏后的查询参数。隐私策略隐藏路径时，只能复制域名。
 
 ## 实例与构建
 

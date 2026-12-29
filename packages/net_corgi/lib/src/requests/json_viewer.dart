@@ -1,10 +1,10 @@
 import 'dart:convert';
 
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../common/labels.dart';
 import '../controller/controller.dart';
+import 'clipboard.dart';
 import 'json_node.dart';
 
 /// 可嵌入的 JSON 树与文本查看器。只应传入允许展示的脱敏值。
@@ -59,31 +59,12 @@ final class _NetJsonViewerState extends State<NetJsonViewer> {
     super.dispose();
   }
 
-  /// 在用户明确要求复制时才生成完整 JSON 文本。
-  Future<void> _copy() async {
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    var copied = false;
-    try {
-      final value = widget.value;
-      await Clipboard.setData(
-        ClipboardData(text: value is String ? value : jsonEncode(value)),
-      );
-      copied = true;
-    } catch (_) {
-      // 平台拒绝剪贴板访问时不回显错误对象或原始输入。
-    }
-    if (!mounted) return;
-    messenger?.showSnackBar(
-      SnackBar(
-        content: Text(
-          copied
-              ? context.nc('已复制正文', 'Body copied')
-              : context.nc('复制失败', 'Copy failed'),
-        ),
-        duration: const Duration(seconds: 1),
-      ),
-    );
-  }
+  /// 仅在复制时序列化当前正文，普通文本保持原样。
+  Future<void> _copy() =>
+      copyInspectorText(context, context.nc('正文', 'Body'), () {
+        final value = widget.value;
+        return value is String ? value : jsonEncode(value);
+      });
 
   /// 对空容器、普通文本和顶层标量保留独立的一行。
   List<JsonNode> _visibleRows() {

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:net_corgi_core/net_corgi_core.dart';
 
 import '../common/labels.dart';
+import 'clipboard.dart';
 import 'request_labels.dart';
 
 /// 轻量请求摘要。路径和客户端允许缩略，完整信息在详情展示。
@@ -15,7 +16,23 @@ final class RequestTile extends StatelessWidget {
   /// 打开对应详情。
   final VoidCallback onTap;
 
-  /// 使用主题颜色和文字双重标记请求状态。
+  /// 长按整行复制路径，隐藏时只提示原因，不触发详情导航。
+  Future<void> _copyPath(BuildContext context) async {
+    if (record.pathHidden) {
+      showCopyFeedback(
+        context,
+        context.nc('路径已隐藏，无法复制', 'Cannot copy a hidden path'),
+      );
+      return;
+    }
+    await copyInspectorText(
+      context,
+      context.nc('路径', 'Path'),
+      () => record.pathText(context),
+    );
+  }
+
+  /// 点按打开详情，长按复制未缩略的路径。
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -27,6 +44,7 @@ final class RequestTile extends StatelessWidget {
     final pending = record.state == RequestState.pending;
     return InkWell(
       onTap: onTap,
+      onLongPress: () => _copyPath(context),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
         child: Column(
@@ -47,11 +65,7 @@ final class RequestTile extends StatelessWidget {
                 Expanded(
                   flex: 5,
                   child: Text(
-                    record.pathHidden
-                        ? context.nc('路径已隐藏', 'Path hidden')
-                        : record.uri.path.isEmpty
-                        ? '/'
-                        : record.uri.path,
+                    record.pathText(context),
                     style: theme.textTheme.titleSmall,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,

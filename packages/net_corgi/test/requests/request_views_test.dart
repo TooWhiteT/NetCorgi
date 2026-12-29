@@ -42,6 +42,23 @@ Future<void> _open(WidgetTester tester, int id) async {
   await tester.pumpAndSettle();
 }
 
+/// 记录系统剪贴板的每次写入，[deny] 用于模拟平台拒绝访问。
+List<String> _clipboard(WidgetTester tester, {bool deny = false}) {
+  final writes = <String>[];
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    if (call.method == 'Clipboard.setData') {
+      if (deny) throw PlatformException(code: 'denied', message: _marker);
+      writes.add(call.arguments['text'] as String);
+    }
+    return null;
+  });
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+  );
+  return writes;
+}
+
 /// 逐层验证摘要、详情、编辑预填和系统复制边界。
 void main() {
   late NetCorgiController controller;
@@ -141,18 +158,128 @@ void main() {
     );
   });
 
-  testWidgets('P01 搜索、复制和编辑预填只使用脱敏交付值，可切换到原始值', (tester) async {
-    String? clipboard;
-    final messenger = tester.binding.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method == 'Clipboard.setData') {
-        clipboard = call.arguments['text'] as String;
-      }
-      return null;
-    });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+  testWidgets('长按请求行复制未缩略的编码路径，点按仍打开对应概览', (tester) async {
+    final writes = _clipboard(tester);
+    const path = '/products/category%2Fsection/variants/blue/accessories/';
+    controller.engine!.start(_request(path: path)).finish();
+    await _mount(tester, controller);
+    final tile = find.byKey(const ValueKey('request-1'));
+    await tester.longPress(tile);
+    await tester.pumpAndSettle();
+    expect(writes, [path]);
+    expect(find.text('Path copied'), findsOneWidget);
+    expect(find.byType(NetRequestDetail), findsNothing);
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+    expect(find.text('Overview'), findsOneWidget);
+    expect(writes, [path]);
+  });
+
+  testWidgets('P01 概览分别复制域名、路径和含端口与脱敏查询的完整地址', (tester) async {
+    final writes = _clipboard(tester);
+    final uri = Uri.parse(
+      'https://user:$_marker@api.example.test:8443/a%2Fb/?page=2&token=$_marker#$_marker',
     );
+    controller.engine!
+        .start(NetRequest(client: 'API', method: 'POST', uri: uri))
+        .finish();
+    await _mount(tester, controller);
+    await tester.tap(find.byKey(const ValueKey('request-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('POST'), findsOneWidget);
+    expect(find.text('api.example.test'), findsOneWidget);
+    expect(find.text('/a%2Fb/'), findsOneWidget);
+    expect(find.textContaining('page=2'), findsOneWidget);
+    expect(find.textContaining(_marker), findsNothing);
+    await tester.tap(find.byTooltip('Copy host'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Copy path'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Copy full URL'));
+    await tester.pumpAndSettle();
+    expect(writes, [
+      'api.example.test',
+      '/a%2Fb/',
+      'https://api.example.test:8443/a%2Fb/?page=2&token=%5BREDACTED%5D',
+    ]);
+  });
+
+  testWidgets('路径被隐藏时只允许复制域名，不把占位符写入剪贴板', (tester) async {
+    final writes = _clipboard(tester);
+    controller.configure(
+      NetCorgiConfig(privacy: PrivacyConfig(allowPath: (_) => false)),
+    );
+    controller.engine!.start(_request(path: '/$_marker')).finish();
+    await _mount(tester, controller);
+    await tester.longPress(find.text('Path hidden'));
+    await tester.pumpAndSettle();
+    expect(writes, isEmpty);
+    expect(find.text('Cannot copy a hidden path'), findsOneWidget);
+    await tester.tap(find.text('Path hidden'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Copy path'), findsNothing);
+    expect(find.text('Copy full URL'), findsNothing);
+    expect(find.textContaining(_marker), findsNothing);
+    await tester.tap(find.byTooltip('Copy host'));
+    await tester.pumpAndSettle();
+    expect(writes, ['api.example.test']);
+  });
+
+  testWidgets('没有显式路径时，列表和概览都复制根路径', (tester) async {
+    final writes = _clipboard(tester);
+    controller.engine!.start(_request(path: '')).finish();
+    await _mount(tester, controller);
+    await tester.longPress(find.text('/'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('/'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Copy path'));
+    await tester.pumpAndSettle();
+    expect(writes, ['/', '/']);
+  });
+
+  testWidgets('中文概览省略相对地址的域名，单独复制查询参数也遵守请求脱敏配置', (tester) async {
+    final writes = _clipboard(tester);
+    controller.configure(
+      const NetCorgiConfig(
+        theme: ThemeConfig(locale: Locale('zh')),
+        privacy: PrivacyConfig(requestSensitiveKeys: {'ticket'}),
+      ),
+    );
+    final uri = Uri.parse('/orders?ticket=$_marker&tag=1&tag=2');
+    controller.engine!
+        .start(NetRequest(client: 'API', method: 'GET', uri: uri))
+        .finish();
+    await tester.pumpWidget(
+      MaterialApp(home: NetCorgiPage(controller: controller)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('/orders'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('复制域名'), findsNothing);
+    expect(find.textContaining(_marker), findsNothing);
+    await tester.tap(find.byTooltip('复制查询参数'));
+    await tester.pumpAndSettle();
+    expect(find.text('已复制查询参数'), findsOneWidget);
+    await tester.tap(find.text('复制完整 URL'));
+    await tester.pumpAndSettle();
+    const query = 'ticket=%5BREDACTED%5D&tag=1&tag=2';
+    expect(writes, [query, '/orders?$query']);
+  });
+
+  testWidgets('剪贴板拒绝写入时只提示复制失败', (tester) async {
+    final writes = _clipboard(tester, deny: true);
+    controller.engine!.start(_request()).finish();
+    await _mount(tester, controller);
+    await tester.longPress(find.text('/products'));
+    await tester.pumpAndSettle();
+    expect(writes, isEmpty);
+    expect(find.text('Copy failed'), findsOneWidget);
+    expect(find.textContaining(_marker), findsNothing);
+  });
+
+  testWidgets('P01 搜索、复制和编辑预填只使用脱敏交付值，可切换到原始值', (tester) async {
+    final writes = _clipboard(tester);
     controller.add(Rule.rewrite(fields: {'items[0].price': 19}));
     final attempt = controller.engine!.start(_request());
     final response = attempt.finish(
@@ -173,8 +300,8 @@ void main() {
     await _open(tester, 1);
     await tester.tap(find.byKey(const ValueKey('copy-body')));
     await tester.pumpAndSettle();
-    expect(clipboard, isNot(contains(_marker)));
-    expect(jsonDecode(clipboard!)['items'][0]['price'], 19);
+    expect(writes.single, isNot(contains(_marker)));
+    expect(jsonDecode(writes.single)['items'][0]['price'], 19);
     final search = find.byKey(const ValueKey('body-search'));
     await tester.enterText(search, _marker);
     await tester.pumpAndSettle();
@@ -186,7 +313,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('copy-body')));
     await tester.pumpAndSettle();
-    expect(jsonDecode(clipboard!)['items'][0]['price'], 39);
+    expect(jsonDecode(writes.last)['items'][0]['price'], 39);
     await tester.tap(find.byKey(const ValueKey('edit-response')));
     await tester.pumpAndSettle();
     final active = tester.widgetList<EditableText>(find.byType(EditableText));

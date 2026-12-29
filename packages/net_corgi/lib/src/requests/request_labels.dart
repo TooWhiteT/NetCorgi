@@ -3,8 +3,14 @@ import 'package:net_corgi_core/net_corgi_core.dart';
 
 import '../common/labels.dart';
 
-/// 在列表和详情之间复用状态、来源以及时间的展示规则。
+/// 在列表和详情之间复用路径、状态、来源以及时间的展示规则。
 extension RequestLabels on RequestRecord {
+  /// 保留脱敏路径的原有编码和尾斜杠，空路径按根路径展示和复制。
+  String pathText(BuildContext context) {
+    if (pathHidden) return context.nc('路径已隐藏', 'Path hidden');
+    return uri.path.isEmpty ? '/' : uri.path;
+  }
+
   /// 返回本地化的请求状态。
   String stateText(BuildContext context) => switch (state) {
     RequestState.pending => context.nc('进行中', 'Pending'),
