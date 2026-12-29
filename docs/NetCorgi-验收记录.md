@@ -99,20 +99,20 @@ Android 示例使用 Flutter 的最低版本设置，实测包含 Android 7.0 �
 
 ## 发布预检
 
-在最终源码上按依赖顺序，逐包进入对应目录运行 `dart pub publish --dry-run`。核对归档清单，包含 `pubspec.yaml`、README、CHANGELOG、LICENSE、示例、源码和测试，没有构建输出或本机配置。三个包均保留 `publish_to: none`，未执行实际发布。
+2026-12-29 补齐三个包的 `repository` 后，在干净的本地提交 [973d7d4](https://github.com/TooWhiteT/NetCorgi/commit/973d7d45ecb8f21aeab0d9c2445cfa59302c3867) 上按依赖顺序进入各包目录，重新运行 `dart pub publish --dry-run`。下表中的包名链接对应各自的 GitHub 源码目录，访问均返回 HTTP 200。
 
 | 顺序 | 包 | 文件数 | 压缩大小 | 退出码 | 检查结果 |
 |---|---|---:|---:|---:|---|
-| 1 | net_corgi_core 0.1.0 | 25 | 33 KB | 65 | 1 条项目网址警告 |
-| 2 | net_corgi 0.1.0 | 37 | 55 KB | 65 | 1 条项目网址警告 |
-| 3 | net_corgi_dio 0.1.0 | 15 | 16 KB | 65 | 1 条项目网址警告 |
+| 1 | [net_corgi_core](https://github.com/TooWhiteT/NetCorgi/tree/main/packages/net_corgi_core) 0.1.0 | 25 | 33 KB | 0 | 通过，0 条警告 |
+| 2 | [net_corgi](https://github.com/TooWhiteT/NetCorgi/tree/main/packages/net_corgi) 0.1.0 | 37 | 55 KB | 0 | 通过，0 条警告 |
+| 3 | [net_corgi_dio](https://github.com/TooWhiteT/NetCorgi/tree/main/packages/net_corgi_dio) 0.1.0 | 15 | 16 KB | 0 | 通过，0 条警告 |
 
-**结论**　M4-06 已完成预检，三个命令均带警告退出。唯一的包校验警告是建议在 `pubspec.yaml` 中添加 `homepage` 或 `repository`。目前没有公开网址，按项目方决定保留警告，未填入占位地址。包名搜索未发现同名包，不能据此保证名称已保留。
+**结论**　三个包的项目网址警告均已消除。逐项核对归档路径，与各包目录下 Git 跟踪的文件完全一致，不含构建输出或本机配置。三个包均保留 `publish_to: none`，未执行实际发布。本次复查还通过了工作区列表检查、静态分析和 6 项示例测试。
 
-**依赖解析**　工作区内三个包的版本依赖可解析，没有跨包路径依赖。另在工作区外用各包清单副本仅去掉 `resolution: workspace` 后运行 `flutter pub get`。核心成功，界面和 Dio 都因 pub.dev 尚无 `net_corgi_core` 而失败。首发时需在核心可解析后重新预检界面，核心和界面均可解析后再重新预检 Dio。
+**依赖解析**　工作区内三个包的版本依赖均可解析。另在工作区外用各包清单副本仅去掉 `resolution: workspace` 后重新运行 `flutter pub get`。核心解析成功，界面和 Dio 因 pub.dev 尚无 `net_corgi_core` 均返回 69。此项单独验证首发依赖的可用性，与上表的预检退出码分开记录。
 
 ## 待验事项
 
 1. 补跑 iOS 15 与 27 的商品演练，再判定 M4-01。保留 iOS Profile、Release 与内测构建的真机运行检查。
 2. 在空闲设备上复测 Android 慢帧，复核暂定性能预算。
-3. 有真实公开网址后更新各包元数据，再按上游可用性复查下游依赖。当前没有可供独立宿主直接从 pub.dev 安装的发行版。
+3. 首发时，待 pub.dev 可解析核心包后复检界面包，待核心和界面包均可解析后复检 Dio 包。当前三个包均未发布。
