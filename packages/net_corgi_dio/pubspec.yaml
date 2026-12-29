@@ -1,6 +1,7 @@
 name: net_corgi_dio
 description: Dio adapter and Flutter entry point for NetCorgi.
 version: 0.1.0
+repository: https://github.com/TooWhiteT/NetCorgi/tree/main/packages/net_corgi_dio
 publish_to: none
 resolution: workspace
 
