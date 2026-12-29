@@ -36,8 +36,12 @@ class _SaveSheetState extends State<_SaveSheet> {
   /// 保存失败时在面板内显示提示，不关闭编辑器。
   DraftIssue? _error;
 
-  /// 向控制器注册规则，不发送网络请求。
-  void _confirm() {
+  /// 保存期间阻止重复注册同一条规则。
+  bool _saving = false;
+
+  /// 向控制器注册规则，等待本轮存储完成再关闭面板。
+  Future<void> _confirm() async {
+    if (_saving) return;
     try {
       widget.draft.save(
         rewrite: _rewrite,
@@ -47,7 +51,11 @@ class _SaveSheetState extends State<_SaveSheet> {
         delayMs: int.tryParse(_delay) ?? -1,
         contentType: _type.trim(),
       );
-      Navigator.of(context).pop(true);
+      _saving = true;
+      await widget.draft.controller.flushRules();
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).pop(true);
+      }
     } on DraftIssue catch (error) {
       setState(() => _error = error);
     }

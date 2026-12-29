@@ -12,6 +12,8 @@ Flutter 网络检查、Mock 与响应重写 · 首版目标 v0.1.0
 
 为已有 Dio 的 Flutter 应用提供一个调试库。接入者添加一个依赖，在网络客户端注册拦截器，按需挂载检查器。测试人员可以在手机上把一次真实响应改成下一次请求的测试数据。
 
+> **v0.2.0 增量**　[SQLite 规则存储](../packages/net_corgi_storage/README.md)已独立实现，默认仍为内存模式。下文的首版验收范围保持不变。
+
 > **交付状态**　v0.1.0 已实现三个本地库包和离线示例，尚未发布。实际接口以各包公共入口为准，已测平台和待验项见[验收记录](NetCorgi-验收记录.md)。
 
 ### 首版通过标准
@@ -109,7 +111,7 @@ TransitionBuilder withInspector(TransitionBuilder existing) {
 | `packages/net_corgi/` | 依赖核心。提供控制器、默认实例、页面、浮层、主题与本地化。UI 通过控制器调用同一套规则 |
 | `packages/net_corgi_dio/` | 依赖 Flutter 界面、核心与 Dio。转换响应和异常，提供 `NetCorgi` 静态入口，导出配置、模型与 Widget |
 | `example/` 与 `docs/` | 提供可离线演练的 Flutter 应用、接入说明、回归用例和迁移记录 |
-| 后续独立扩展 | `net_corgi_http` 包装 HTTP 客户端。`net_corgi_storage` 实现存储契约。核心无需引入数据库或通知插件 |
+| `packages/net_corgi_storage/` | v0.2.0 可选模块。依赖纯 Dart 核心和 sqflite，负责 Debug 规则存储和删除。核心无需引入数据库或平台插件 |
 
 ### 一套实例管理方式
 
@@ -127,6 +129,12 @@ void bindClients(Dio api, Dio files) {
 ### 依赖边界
 
 核心公开 `NetCorgiAdapter` 契约，输入标准请求、响应和失败事件，输出放行、模拟或改写决定。Dio 类型只在适配包出现。后续 `net_corgi_http` 提供 `NetCorgi.wrapClient(client)`。两种适配器共存时，通过导入前缀区分入口，并显式传入同一控制器。依赖方向参考 [Flutter 包开发指南](https://docs.flutter.dev/packages-and-plugins/developing-packages)。
+
+### 可选规则持久化
+
+首次业务请求前等待 `NetCorgi.createPersistent` 完成。控制器恢复规则定义、顺序、总开关、单条开关和命中数。所有修改都由同一规则表触发，等待中的多次提交合并为最新快照。有限次规则先同步扣次，再等待写入。存储失败会提示并保留内存动作，Mock 不会因写入异常改为真实传输。
+
+规则定义分片与计数按事务更新。读取失败不覆盖原库，正常释放不删除规则，撤回时先停止采集和在途动作、等待写入结束再删除文件。不持久化历史或回调。命名空间独占，正文只使用合成数据，含敏感键或占位符的规则整体跳过。
 
 ## 04 规则接口
 
@@ -393,6 +401,6 @@ final sandbox = NetCorgi.create(
 
 ### 后续版本
 
-- **v0.2 候选**　HTTP 客户端包装、响应断点 `breakpoint()`、差异对比、场景切换与规则导入导出。断点要先通过取消、超时放行和应用切后台测试。
+- **后续候选**　HTTP 客户端包装、响应断点 `breakpoint()`、差异对比、场景切换与规则导入导出。断点要先通过取消、超时放行和应用切后台测试。
 - **后续按需扩展**　独立持久化包、HAR 与 cURL 导出、请求重放、统计、WebSocket 和平台通知。原生 SDK 或 WebView 的流量需要独立接入。
 - **v1.0 之前**　冻结公开 API 和规则格式，补迁移说明。用全新宿主从发布依赖跑通双端接入及正式构建关闭验证。

@@ -1,6 +1,6 @@
 name: net_corgi_core
 description: Pure Dart core for NetCorgi request records, mock rules and response rewriting.
-version: 0.1.0
+version: 0.2.0
 repository: https://github.com/TooWhiteT/NetCorgi/tree/main/packages/net_corgi_core
 publish_to: none
 resolution: workspace

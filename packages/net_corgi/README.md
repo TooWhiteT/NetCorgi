@@ -39,4 +39,8 @@ Widget inspectorButton(NetCorgiController controller) {
 
 [离线示例](example/main.dart)以合成事件驱动请求列表。在仓库根目录恢复依赖后，进入仓库的 `example/`，运行 `flutter run --no-pub -t ../packages/net_corgi/example/main.dart`。打开第一条请求，进入响应页编辑并保存，再回到列表点刷新。包内测试使用 `flutter test --no-pub`。
 
-本包声明 Dart `^3.14.3`、Flutter `>=3.50.3`、`material_ui ^1.14.0` 和 `net_corgi_core ^0.1.0`。采用 [MIT 许可](LICENSE)。
+本包声明 Dart `^3.14.3`、Flutter `>=3.50.3`、`material_ui ^1.14.0` 和 `net_corgi_core ^0.2.0`。采用 [MIT 许可](LICENSE)。
+
+## 规则持久化
+
+使用 `await NetCorgiController.createPersistent(storage: storage)` 在绑定页面前加载规则。规则页显示保存状态、临时规则数量和读写错误。默认构造函数继续使用内存。关闭持久化实例时用 `await controller.close()`，撤回时使用 `clearStorage: true`。

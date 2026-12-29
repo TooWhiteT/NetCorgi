@@ -103,6 +103,9 @@ abstract interface class NetAttempt {
   /// 本地结束时适配器不得执行底层传输。
   bool get local;
 
+  /// 已占用有限次数的规则，持久化适配器应在交付或传输前等待计数提交。
+  bool get consumedLimitedRule;
+
   /// 本次结果是否已经交付或取消。
   bool get done;
 

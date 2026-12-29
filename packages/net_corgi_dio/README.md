@@ -50,4 +50,8 @@ Mock 和 `mockError` 直接在本地完成。模拟 HTTP 状态码仍由请求�
 - 支持普通 JSON 与文本。上传、下载和 SSE 只记可获取的元数据，不复现原始字节、分块或自定义转换器行为。
 - 历史默认仅保留脱敏副本。普通文本需通过 `PrivacyConfig.allowText` 显式许可。普通 Profile 与 Release 关闭检查器，生产构建不要传入内测开关。
 - [严格模式示例](example/main.dart)独立统计传输次数。在仓库根目录恢复依赖后，进入仓库的 `example/`，执行 `flutter run --no-pub -t ../packages/net_corgi_dio/example/main.dart`。预期命中和拒绝各一次，传输为 0。
-- 在本包运行 `flutter test --no-pub`。本包声明 Dart `^3.14.3`、Flutter `>=3.50.3`、Dio `^5.11.1`，依赖 `net_corgi` 与 `net_corgi_core` 的 `^0.1.0` 版本范围。采用 [MIT 许可](LICENSE)。
+- 在本包运行 `flutter test --no-pub`。本包声明 Dart `^3.14.3`、Flutter `>=3.50.3`、Dio `^5.11.1`，依赖 `net_corgi` 与 `net_corgi_core` 的 `^0.2.0` 版本范围。采用 [MIT 许可](LICENSE)。
+
+## 重启恢复
+
+需要 SQLite 时另引入 `net_corgi_storage`，在 Debug 首次请求前调用 `await NetCorgi.createPersistent(storage: SqliteRuleStorage())`。使用返回实例的 `interceptor()` 和 `controller`。规则变更自动保存，`await client.flushRules()` 可确认写入，`await client.close()` 保留存档并关闭连接。

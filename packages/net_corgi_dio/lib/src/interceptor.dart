@@ -50,6 +50,22 @@ final class CorgiInterceptor extends Interceptor {
       active.removeWhere((ref) => ref.target?.done != false);
       active.add(WeakReference(attempt));
     }
+    if (attempt.consumedLimitedRule &&
+        _controller.storageStatus == RuleStorageStatus.saving) {
+      // 同步选定后才等待提交。写入失败仍沿用已选动作，绝不把 Mock 降级为传输。
+      await _controller.flushRules();
+      if (attempt.done ||
+          options.cancelToken?.isCancelled == true ||
+          !identical(_controller.engine, engine)) {
+        attempt.cancel();
+        handler.reject(
+          options.cancelToken?.cancelError ??
+              localError(options, NetError.cancelled, 'cancelled'),
+          true,
+        );
+        return;
+      }
+    }
     if (!attempt.local) {
       attempts[options] = attempt;
       handler.next(options);

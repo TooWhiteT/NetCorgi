@@ -8,6 +8,8 @@ import 'config.dart';
 
 export 'config.dart';
 
+part 'persistence.dart';
+
 /// 在当前 isolate 内管理一组客户端的生命周期，并按帧合并面板通知。
 final class NetCorgiController extends ChangeNotifier {
   /// 创建完全隔离的实例。正式构建不创建核心对象或订阅。
@@ -16,6 +18,35 @@ final class NetCorgiController extends ChangeNotifier {
     _validate(config);
     if (buildEnabled && config.enabled) _start();
   }
+
+  /// 在交出实例前恢复规则。仅 Debug 且启用时访问 [storage]，读取失败退回内存。
+  static Future<NetCorgiController> createPersistent({
+    required RuleStorage storage,
+    NetCorgiConfig config = const NetCorgiConfig(),
+  }) async {
+    final owner = NetCorgiController(config: config);
+    if (!kDebugMode || !owner.active) return owner;
+    final persistence = _RulePersistence(storage, owner._signal);
+    await persistence.load(owner.engine!.book, config.privacy);
+    owner._persistence = persistence;
+    return owner;
+  }
+
+  /// 可选的独占规则存储，停用采集不影响已保存的规则。
+  _RulePersistence? _persistence;
+
+  /// 首次关闭发起的收尾任务，重复关闭时不会再次删除或写入。
+  Future<bool>? _closing;
+
+  /// 当前是否正在保存或需要处理存储错误。
+  RuleStorageStatus get storageStatus =>
+      _persistence?.status ?? RuleStorageStatus.memory;
+
+  /// 当前仅在内存生效的回调或敏感规则数量。
+  int get transientRuleCount => _persistence?.transientCount ?? 0;
+
+  /// 等待已注册的变更落盘，未启用持久化或写入失败时返回假。
+  Future<bool> flushRules() => _persistence?.flush() ?? Future.value(false);
 
   /// 内测能力必须由宿主编译时显式开启。
   static const buildEnabled =
@@ -89,9 +120,10 @@ final class NetCorgiController extends ChangeNotifier {
     }
   }
 
-  /// 重配前先校验。新配置不继承旧规则、订阅或在途任务。
+  /// 内存实例重配后重置。持久化实例修改存储预算和策略时须关闭后重新创建。
   void configure(NetCorgiConfig config) {
     if (_disposed) throw StateError('检查器已释放');
+    if (_persistence != null) throw StateError('请关闭后用新配置重建持久化实例');
     _validate(config);
     _stop();
     _config = config;
@@ -99,7 +131,7 @@ final class NetCorgiController extends ChangeNotifier {
     _signal();
   }
 
-  /// 切换整个检查器。重新启用总是创建空实例。
+  /// 切换整个检查器。持久化实例重新启用时仅恢复可保存的规则。
   void setEnabled(bool value) {
     if (!buildEnabled || _disposed || active == value) return;
     if (value) {
@@ -124,8 +156,12 @@ final class NetCorgiController extends ChangeNotifier {
       maxBytes: config.mock.maxBytes,
       enableMock: config.enableMock,
       enableRewrite: config.enableRewrite,
-      onChanged: _signal,
+      onChanged: _ruleChanged,
     );
+    if (_persistence?.latest case final archive?) {
+      book.restore(archive, privacy: config.privacy);
+      _persistence!.transientCount = 0;
+    }
     _engine = NetCorgiEngine(
       store: store,
       book: book,
@@ -133,6 +169,14 @@ final class NetCorgiController extends ChangeNotifier {
       strictMock: config.strictMock,
     );
     _subscription = store.changes.listen((_) => _signal());
+  }
+
+  /// 引擎销毁前已从控制器解绑，释放内存不等同于用户主动清空规则。
+  void _ruleChanged() {
+    final book = _engine?.book;
+    if (book == null) return;
+    _persistence?.changed(book, config.privacy);
+    _signal();
   }
 
   /// 界面没有订阅时不请求新帧，也不设置轮询定时器。
@@ -181,12 +225,21 @@ final class NetCorgiController extends ChangeNotifier {
     previous?.dispose();
   }
 
-  /// 撤销所有后台资源和帧回调，宿主仍持有自己的网络客户端。
+  /// 同步停止检查并等待存储关闭。撤回同意时使用 [clearStorage] 删除存档。
+  Future<bool> close({bool clearStorage = false}) {
+    _closing ??= _persistence?.close(clear: clearStorage) ?? Future.value(true);
+    dispose();
+    return _closing!;
+  }
+
+  /// 撤销所有后台资源和帧回调，保留已保存的规则。需要等待磁盘提交时使用 [close]。
   @override
   void dispose() {
     if (_disposed) return;
     _disposed = true;
     if (identical(_shared, this)) _shared = null;
+    _closing ??= _persistence?.close(clear: false);
+    _persistence = null;
     _stop();
     if (_frame case final frame?) {
       SchedulerBinding.instance.cancelFrameCallbackWithId(frame);

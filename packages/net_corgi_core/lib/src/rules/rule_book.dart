@@ -40,6 +40,58 @@ final class RuleBook {
   /// 只增不减的本地标识序号，清空后也不复用。
   int _sequence = 0;
 
+  /// 只有规则定义或排序变化时才更换标记，命中不需要重新编码正文。
+  Object _revision = Object();
+
+  /// 同一批定义和隐私设置只扫描一次可能很大的合成正文。
+  PrivacyConfig? _checkedPrivacy;
+
+  /// 只能留在当前会话的规则标识。
+  final Set<String> _transient = {};
+
+  /// 生成不含回调、敏感键或遮蔽标记的只读快照，复用已冻结的正文。
+  RuleArchive archive({PrivacyConfig privacy = const PrivacyConfig()}) {
+    if (!identical(privacy, _checkedPrivacy)) {
+      _transient.clear();
+      for (final rule in _rules) {
+        if (!_canStore(rule, privacy)) _transient.add(rule.id);
+      }
+      _checkedPrivacy = privacy;
+      _revision = Object();
+    }
+    return RuleArchive._(
+      _sequence,
+      enabled,
+      List.unmodifiable(_rules.where((rule) => !_transient.contains(rule.id))),
+      _revision,
+    );
+  }
+
+  /// 仅在全新实例启动时恢复。先校验整份预算，返回因当前隐私策略移除的条数。
+  int restore(
+    RuleArchive archive, {
+    PrivacyConfig privacy = const PrivacyConfig(),
+  }) {
+    if (_sequence != 0 || _rules.isNotEmpty) throw StateError('只能向新规则表恢复');
+    if (archive.rules.length > maxRules) throw StateError('规则条数达到上限');
+    final accepted = archive.rules
+        .where((rule) => _canStore(rule, privacy))
+        .toList();
+    final bytes = accepted.fold<int>(0, (total, rule) => total + rule._bytes);
+    _checkBytes(bytes);
+    _bytes = bytes;
+    _sequence = archive.sequence;
+    _enabled = archive.enabled;
+    _rules.addAll(accepted);
+    _checkedPrivacy = privacy;
+    _transient.clear();
+    _revision = accepted.length == archive.rules.length
+        ? archive.revision
+        : Object();
+    _notify(definitionsChanged: false);
+    return archive.rules.length - accepted.length;
+  }
+
   /// 当前干预开关，不覆盖各项能力配置。
   bool _enabled = true;
 
@@ -50,7 +102,7 @@ final class RuleBook {
   set enabled(bool value) {
     if (_enabled == value) return;
     _enabled = value;
-    _notify();
+    _notify(definitionsChanged: false);
   }
 
   /// 将 [rule] 追加到列表末尾，分配新标识并重置计数。
@@ -155,7 +207,7 @@ final class RuleBook {
     );
     // 先更新表再发出通知，监听者即使同步重入也不能再次占用同一次机会。
     _rules[best] = selected;
-    _notify();
+    _notify(definitionsChanged: false);
     return selected;
   }
 
@@ -187,7 +239,8 @@ final class RuleBook {
   }
 
   /// 状态已提交后才通知订阅者，展示故障不能把已命中的模拟变成真实请求。
-  void _notify() {
+  void _notify({bool definitionsChanged = true}) {
+    if (definitionsChanged) _checkedPrivacy = null;
     try {
       onChanged?.call();
     } catch (_) {

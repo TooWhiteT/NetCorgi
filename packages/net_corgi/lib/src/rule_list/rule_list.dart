@@ -95,8 +95,34 @@ final class _RuleHeader extends StatelessWidget {
     final enabled = source.mockEnabled;
     final active = rules.where(source.isRuleActive).length;
     final theme = Theme.of(context);
+    final transient = source.transientRuleCount;
+    final message = switch (source.storageStatus) {
+      RuleStorageStatus.memory => null,
+      RuleStorageStatus.saving => context.nc('正在保存规则…', 'Saving rules…'),
+      RuleStorageStatus.unavailable => context.nc(
+        '读取失败，本次仅使用内存，原存档保留。',
+        'Cannot read storage. Using memory only.',
+      ),
+      RuleStorageStatus.failed => context.nc(
+        '未能保存，重启可能恢复旧规则。',
+        'Save failed. Previous rules may return.',
+      ),
+      RuleStorageStatus.saved when transient > 0 => context.nc(
+        '$transient 条含回调或敏感数据的规则仅本次有效。',
+        '$transient rules with callbacks or sensitive data are temporary.',
+      ),
+      RuleStorageStatus.saved => context.nc(
+        '规则已保存，重启后自动恢复',
+        'Saved. Rules will reload on restart.',
+      ),
+    };
     return Column(
       children: [
+        if (message != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Text(message, style: theme.textTheme.bodySmall),
+          ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
           child: Row(

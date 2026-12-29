@@ -134,6 +134,10 @@ final class _Attempt implements NetAttempt {
   bool get local =>
       _engine.strictMock || (_rule != null && _rule.kind != RuleKind.rewrite);
 
+  /// 是否需要在交付前确认有限次数已写入存储。
+  @override
+  bool get consumedLimitedRule => _rule?.times != null;
+
   /// 是否已完成交付或取消。
   @override
   bool get done => _done;

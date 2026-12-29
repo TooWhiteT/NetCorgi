@@ -39,6 +39,9 @@ final class RecordStore {
   /// 生成快照时先执行的过滤和脱敏策略。
   final PrivacyConfig privacy;
 
+  /// 仅在首次采集时合并额外的请求脱敏字段。
+  late final PrivacyConfig _requestPrivacy = privacy.forRequest;
+
   /// 按请求开始的先后顺序保存，原位更新不改变顺序。
   final _entries = <int, RequestRecord>{};
 
@@ -106,7 +109,7 @@ final class RecordStore {
         }
         if (evict == null) return false;
       }
-      final target = displayTarget(request.uri, privacy);
+      final target = displayTarget(request.uri, _requestPrivacy);
       record = RequestRecord(
         id: id,
         client: request.client,
@@ -116,7 +119,7 @@ final class RecordStore {
         startedAt: startedAt,
         request: snapshot(
           uri: target.uri,
-          privacy: privacy,
+          privacy: _requestPrivacy,
           maxBodySize: maxBodySize,
           headers: request.headers,
           contentType: request.contentType,

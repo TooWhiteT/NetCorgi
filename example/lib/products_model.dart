@@ -6,10 +6,12 @@ import 'products_adapter.dart';
 
 /// 业务页仅解析 Dio 交付的数据，不从检查器读取商品或统计传输次数。
 final class ProductsModel extends ChangeNotifier {
-  /// 在发出第一次请求之前安装一次拦截器。
-  ProductsModel(this.adapter) {
+  /// 在发出第一次请求之前安装一次拦截器，允许传入已完成规则恢复的 [inspector]。
+  ProductsModel(this.adapter, {NetCorgiClient? inspector}) {
     _dio.httpClientAdapter = adapter;
-    _dio.interceptors.add(NetCorgi.interceptor(name: 'API'));
+    _dio.interceptors.add(
+      inspector?.interceptor(name: 'API') ?? NetCorgi.interceptor(name: 'API'),
+    );
   }
 
   /// 独立于检查器的离线传输层。

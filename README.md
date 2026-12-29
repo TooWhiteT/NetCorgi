@@ -1,8 +1,8 @@
 # NetCorgi
 
-在 Flutter 应用里查看 Dio 请求，将响应保存为一次性 Mock，或在后续真实响应中只改一个 JSON 字段。默认仅在 Debug 启用，记录和规则保存在内存中。
+在 Flutter 应用里查看 Dio 请求，将响应保存为一次性 Mock，或在后续真实响应中只改一个 JSON 字段。默认仅在 Debug 启用。请求历史只留在内存，规则可选用 SQLite 自动保存。
 
-**v0.1.0 本地候选版**　三个库包和双端离线示例已实现，尚未发布。Android API 24、34、37 与 iOS 16.4、26.0 已通过模拟器演练。iOS 15、27 和真机运行待验。发布预检结果与限制见[验收记录](docs/NetCorgi-验收记录.md)。
+**v0.2.0**　新增 [net_corgi_storage](packages/net_corgi_storage/README.md)，四个包均未发布到 pub.dev。旧版的平台覆盖见 [v0.1.0 验收记录](docs/NetCorgi-验收记录.md)。
 
 [五步演练](example/README.md) · [实施文档](docs/NetCorgi-实施文档.md) · [任务清单](docs/NetCorgi-任务拆分.md) · [PDF 评审版](docs/NetCorgi-实施文档.pdf)
 
@@ -24,7 +24,7 @@ flutter run --no-pub
 
 ## 接入已有 Dio
 
-工作区成员使用 `resolution: workspace`，示例中的 `net_corgi_dio: ^0.1.0` 解析到本地包。三个包尚未在 pub.dev 发布。已有 Dio 的宿主只需引入一个 NetCorgi 公共入口。
+工作区成员使用 `resolution: workspace`，示例中的 `net_corgi_dio: ^0.2.0` 解析到本地包。使用默认内存模式只需引入一个 NetCorgi 公共入口。
 
 ```dart
 import 'package:dio/dio.dart';
@@ -45,8 +45,14 @@ Widget buildApp(Widget home) => MaterialApp(
 
 - 地址处理和可直接返回的缓存拦截器放在检查器前，响应转换成业务模型的处理放在其后。每个 Dio 单独安装。已有 builder 可以用 `NetCorgiOverlay` 包裹原结果，手动入口使用 `NetCorgi.open(context)`。
 - **Rewrite 仍会发送真实请求**，只改交付给后续处理器的响应。要禁止传输，给测试客户端安装 `NetCorgi.create(config: const NetCorgiConfig(strictMock: true))` 创建的独立实例，并用收到传输即失败的测试适配器兜底。严格模式仅约束经过该实例拦截器的请求。
-- 上传、下载与 SSE 只采集元数据。普通文本需由 `PrivacyConfig.allowText` 显式允许。历史、复制与编辑预填读取脱敏副本，规则请使用合成数据。关闭面板保留采集与规则，停用或释放实例会清理数据。
+- 上传、下载与 SSE 只采集元数据。普通文本需由 `PrivacyConfig.allowText` 显式允许。历史、复制与编辑预填读取脱敏副本，规则请使用合成数据。关闭面板保留采集与规则，停用或释放实例会清理内存。
 - 普通 Profile 和 Release 关闭入口、采集与规则。内测开关仅供隔离构建使用，生产流程见[示例说明](example/README.md#构建验证)。
+
+## 让规则在重启后生效
+
+在 Debug 中添加 `net_corgi_storage`，首次请求前等待 `NetCorgi.createPersistent(storage: SqliteRuleStorage())`。使用返回实例的拦截器和控制器。规则页的开关、顺序和已用次数自动恢复。回调和敏感规则仅本次有效。详见 [SQLite 接入和清理](packages/net_corgi_storage/README.md)。
+
+在 `example/` 运行 `flutter run --no-pub --dart-define=NET_CORGI_PERSIST=true`。将商品响应保存为持续 Mock，结束进程再打开，首次加载应直接命中。普通示例继续使用内存。
 
 ## 包与许可
 
@@ -55,9 +61,10 @@ Widget buildApp(Widget home) => MaterialApp(
 | [net_corgi_core](packages/net_corgi_core/README.md) | 纯 Dart 的记录、匹配、脱敏、整组改写与内存存储 |
 | [net_corgi](packages/net_corgi/README.md) | Flutter 控制器、浮层、请求详情、响应编辑器、可嵌入组件 |
 | [net_corgi_dio](packages/net_corgi_dio/README.md) | Dio 适配及统一导出界面与核心类型 |
+| [net_corgi_storage](packages/net_corgi_storage/README.md) | 仅 Debug 使用的可选 SQLite 规则存储 |
 | [example](example/README.md) | 独立 Android、iOS 离线宿主，提供演练、构建探针与性能测试 |
 
-三个库包均采用 MIT 许可，署名 NetCorgi contributors，各包目录包含对应的 LICENSE。
+四个库包均采用 MIT 许可，署名 NetCorgi contributors，各包目录包含对应的 LICENSE。
 
 ## 本地开发
 
@@ -70,6 +77,7 @@ flutter analyze --no-pub
 (cd packages/net_corgi_core && dart analyze && dart test)
 (cd packages/net_corgi && flutter analyze --no-pub && flutter test --no-pub)
 (cd packages/net_corgi_dio && flutter analyze --no-pub && flutter test --no-pub)
+(cd packages/net_corgi_storage && flutter analyze --no-pub && flutter test --no-pub)
 (cd example && flutter test --no-pub)
 ```
 

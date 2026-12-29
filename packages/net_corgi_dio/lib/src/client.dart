@@ -27,6 +27,14 @@ abstract final class NetCorgi {
     NetCorgiConfig config = const NetCorgiConfig(),
   }) => NetCorgiClient._(NetCorgiController(config: config));
 
+  /// 在安装拦截器前等待 [storage] 恢复。读取失败时使用内存并通过规则页提示。
+  static Future<NetCorgiClient> createPersistent({
+    required RuleStorage storage,
+    NetCorgiConfig config = const NetCorgiConfig(),
+  }) async => NetCorgiClient._(
+    await NetCorgiController.createPersistent(storage: storage, config: config),
+  );
+
   /// 在安装拦截器或挂载页面前配置默认实例。
   static final configure = _shared.configure;
 
@@ -84,7 +92,7 @@ final class NetCorgiClient {
   /// 当前实例中的规则快照。
   List<Rule> get rules => controller.rules;
 
-  /// 在安装拦截器或挂载页面前同步设置 [config]。
+  /// 为内存实例同步设置 [config]。持久化实例须在创建时提供配置。
   void configure(NetCorgiConfig config) => controller.configure(config);
 
   /// 固定安装时的控制器。[name] 只表示客户端来源，不隔离历史。
@@ -211,8 +219,15 @@ final class NetCorgiClient {
   /// 清空历史并保留规则。
   void clearRecords() => controller.clearRecords();
 
-  /// 通过 [value] 控制整个检查器，停用时清理数据。
+  /// 通过 [value] 控制整个检查器，停用时清理内存，保留持久化规则。
   void setEnabled(bool value) => controller.setEnabled(value);
+
+  /// 等待规则写入，未启用持久化或保存失败时返回假。
+  Future<bool> flushRules() => controller.flushRules();
+
+  /// 在关闭前等待持久化收尾，撤回同意时可用 [clearStorage] 删除存档。
+  Future<bool> close({bool clearStorage = false}) =>
+      controller.close(clearStorage: clearStorage);
 
   /// 释放本实例的资源，由宿主自行移除拦截器和关闭 Dio。
   void dispose() => controller.dispose();

@@ -61,13 +61,21 @@ final class _RuleFormState extends State<_RuleForm> {
     widget.source.config.enableMock ? RuleAction.mock : RuleAction.rewrite,
   );
 
-  /// 提交成功才返回上层列表。
-  void _save() {
+  /// 等待存储时避免重复新增。
+  bool _saving = false;
+
+  /// 等待本轮存储完成再返回上层列表。
+  Future<void> _save() async {
+    if (_saving) return;
     final source = widget.source;
     if (!source.active || widget.generation != source.generation) return;
     try {
       source.add(_input.toRule());
-      Navigator.of(context).pop();
+      _saving = true;
+      await source.flushRules();
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).pop();
+      }
     } on RuleInputIssue catch (issue) {
       _report(issue);
     } on FormatException {

@@ -1,25 +1,43 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart';
 import 'package:net_corgi_dio/net_corgi_dio.dart';
+import 'package:net_corgi_storage/net_corgi_storage.dart';
 
 import 'products_adapter.dart';
 import 'products_model.dart';
 import 'products_page.dart';
 
-/// 运行独立离线演示，不依赖服务端、账号或原生调试配置。
-void main() {
+/// 运行离线演示。只有显式启用持久化的调试示例才需要异步初始化。
+Future<void> main() async {
   // 与示例的中文业务页面一致，宿主可省略此配置并跟随应用语言。
-  NetCorgi.configure(
-    const NetCorgiConfig(theme: ThemeConfig(locale: Locale('zh'))),
-  );
+  const config = NetCorgiConfig(theme: ThemeConfig(locale: Locale('zh')));
+  if (kDebugMode && const bool.fromEnvironment('NET_CORGI_PERSIST')) {
+    WidgetsFlutterBinding.ensureInitialized();
+    final inspector = await NetCorgi.createPersistent(
+      config: config,
+      storage: SqliteRuleStorage(namespace: 'products'),
+    );
+    runApp(NetCorgiExample(inspector: inspector));
+    return;
+  }
+  NetCorgi.configure(config);
   runApp(const NetCorgiExample());
 }
 
 /// 示例宿主。测试可注入 [adapter] 以直接断言真实传输次数。
 class NetCorgiExample extends StatefulWidget {
   /// 允许测试替换内存适配器，并验证不挂载检查器入口的情况。
-  const NetCorgiExample({super.key, this.adapter, this.showInspector = true});
+  const NetCorgiExample({
+    super.key,
+    this.adapter,
+    this.showInspector = true,
+    this.inspector,
+  });
+
+  /// 可选的持久化实例，交由示例根组件释放。
+  final NetCorgiClient? inspector;
 
   /// 供宿主测试独立核对传输次数。
   final ProductsAdapter? adapter;
@@ -41,7 +59,10 @@ class _ExampleState extends State<NetCorgiExample> {
   @override
   void initState() {
     super.initState();
-    _products = ProductsModel(widget.adapter ?? ProductsAdapter());
+    _products = ProductsModel(
+      widget.adapter ?? ProductsAdapter(),
+      inspector: widget.inspector,
+    );
     unawaited(_products.refresh());
   }
 
@@ -49,12 +70,22 @@ class _ExampleState extends State<NetCorgiExample> {
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'NetCorgi',
-    builder: widget.showInspector ? NetCorgi.builder : null,
+    builder: widget.showInspector ? _overlay : null,
     debugShowCheckedModeBanner: false,
     theme: _theme(Brightness.light),
     darkTheme: _theme(Brightness.dark),
     home: ProductsPage(model: _products),
   );
+
+  /// 页面和拦截器必须使用同一个实例。
+  Widget _overlay(BuildContext context, Widget? child) {
+    final inspector = widget.inspector;
+    if (inspector == null) return NetCorgi.builder(context, child);
+    return NetCorgiOverlay(
+      controller: inspector.controller,
+      child: child ?? const SizedBox.shrink(),
+    );
+  }
 
   /// 以蓝色杯子的釉色作为界面主色。
   ThemeData _theme(Brightness brightness) => ThemeData(
@@ -64,10 +95,11 @@ class _ExampleState extends State<NetCorgiExample> {
     ),
   );
 
-  /// 退出示例时关闭客户端。
+  /// 退出示例时关闭客户端和独立检查器，正常退出保留持久化规则。
   @override
   void dispose() {
     _products.dispose();
+    widget.inspector?.dispose();
     super.dispose();
   }
 }

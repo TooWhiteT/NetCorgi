@@ -1,6 +1,6 @@
 name: net_corgi
 description: Flutter interface for the NetCorgi network inspector.
-version: 0.1.0
+version: 0.2.0
 repository: https://github.com/TooWhiteT/NetCorgi/tree/main/packages/net_corgi
 publish_to: none
 resolution: workspace
@@ -13,7 +13,7 @@ dependencies:
   flutter:
     sdk: flutter
   material_ui: ^1.14.0
-  net_corgi_core: ^0.1.0
+  net_corgi_core: ^0.2.0
 
 dev_dependencies:
   flutter_test:

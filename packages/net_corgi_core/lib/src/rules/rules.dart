@@ -1,9 +1,12 @@
 /// 网络规则及其同步匹配、数据校验与 JSON 编辑操作。
 library;
 
+import '../capture/privacy.dart';
+
 part 'json_edit.dart';
 part 'json_value.dart';
 part 'rule.dart';
+part 'rule_archive.dart';
 part 'rule_book.dart';
 
 /// 记录允许保留的错误类别，不携带宿主的异常对象。

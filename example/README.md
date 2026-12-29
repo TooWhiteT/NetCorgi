@@ -4,7 +4,7 @@
 
 ## 运行
 
-按[根目录说明](../README.md#本地开发)使用 Flutter 3.50.3。仓库内的版本依赖解析到本地三个库包。先在根目录执行 `flutter pub get`，再进入 `example/` 执行以下命令。多台设备同时在线时用 `-d` 指定模拟器。
+按[根目录说明](../README.md#本地开发)使用 Flutter 3.50.3。仓库内的版本依赖解析到本地四个库包。先在根目录执行 `flutter pub get`，再进入 `example/` 执行以下命令。多台设备同时在线时用 `-d` 指定模拟器。
 
 ```sh
 flutter test --no-pub
@@ -68,3 +68,7 @@ flutter run -d "$DEVICE_ID" -t lib/benchmark.dart --dart-define=NC_BENCH=baselin
 ```
 
 参见[验收记录](../docs/NetCorgi-验收记录.md#性能基线)中的原始指标、环境和暂定预算。
+
+## 规则持久化演练
+
+在模拟器执行 `flutter run --no-pub --dart-define=NET_CORGI_PERSIST=true`。保存一条持续 Mock，重启后首次加载应显示本地结果且传输次数为零。删除规则后重新启动，应恢复离线适配器的原始商品。默认启动和既有五步演练仍使用内存。执行 `flutter test --no-pub integration_test/storage_test.dart` 可自动验证分片读写、次数耗尽、重启后的改写与撤回清理。

@@ -48,3 +48,7 @@ Future<int?> mockStatus() async {
 ## 版本与许可
 
 Dart SDK 声明范围为 `^3.14.3`，无 Flutter 或 Dio 运行时依赖。采用 [MIT 许可](LICENSE)。
+
+## 规则存档
+
+通过 `RuleBook.archive(privacy: ...)` 获取不可变的可保存规则快照，用全新规则表的 `restore` 恢复。回调和包含敏感字段的规则留在内存。`PrivacyConfig.requestSensitiveKeys` 仅遮蔽请求字段和查询条件，不影响同名响应。自定义存储实现 `RuleStorage`，通过 `RuleArchive.toJson()` 和 `RuleArchive.fromJson()` 往返。

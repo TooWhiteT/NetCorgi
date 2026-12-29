@@ -1,0 +1,22 @@
+name: net_corgi_storage
+description: Optional SQLite storage for NetCorgi debug rules in Flutter applications.
+version: 0.2.0
+repository: https://github.com/TooWhiteT/NetCorgi/tree/main/packages/net_corgi_storage
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.14.3
+  flutter: '>=3.50.3'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  net_corgi_core: ^0.2.0
+  path: ^1.9.1
+  sqflite: ^2.4.7
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  sqflite_common_ffi: ^2.3.6

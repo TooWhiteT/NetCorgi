@@ -8,6 +8,7 @@ workspace:
   - packages/net_corgi_core
   - packages/net_corgi
   - packages/net_corgi_dio
+  - packages/net_corgi_storage
   - example
 
 dev_dependencies:

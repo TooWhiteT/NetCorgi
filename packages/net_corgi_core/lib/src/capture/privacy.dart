@@ -8,6 +8,7 @@ final class PrivacyConfig {
     this.clients,
     this.hosts,
     this.sensitiveKeys = const {},
+    this.requestSensitiveKeys = const {},
     this.captureBodies = true,
     this.bodySchemes = const {'', 'http', 'https'},
     this.allowPath,
@@ -22,6 +23,25 @@ final class PrivacyConfig {
 
   /// 在默认敏感字段之外还要隐藏的键名。
   final Set<String> sensitiveKeys;
+
+  /// 仅在请求头、查询和请求正文中遮蔽的额外字段，如签名信封中的编码副本。
+  final Set<String> requestSensitiveKeys;
+
+  /// 合并请求专用字段，避免响应中的同名业务字段也被隐藏。
+  PrivacyConfig get forRequest => requestSensitiveKeys.isEmpty
+      ? this
+      : PrivacyConfig(
+          clients: clients,
+          hosts: hosts,
+          sensitiveKeys: Set.unmodifiable({
+            ...sensitiveKeys,
+            ...requestSensitiveKeys,
+          }),
+          captureBodies: captureBodies,
+          bodySchemes: bodySchemes,
+          allowPath: allowPath,
+          allowText: allowText,
+        );
 
   /// 是否允许保存正文。
   final bool captureBodies;
