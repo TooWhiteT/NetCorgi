@@ -3,6 +3,9 @@ import 'package:net_corgi_core/net_corgi_core.dart';
 
 import '../common/labels.dart';
 import '../controller/controller.dart';
+import '../exchange/review_builder.dart';
+import '../exchange/menu.dart';
+import '../exchange/receipt.dart';
 import 'new_rule.dart';
 import 'rule_tile.dart';
 
@@ -19,7 +22,7 @@ final class NetMockRuleList extends StatelessWidget {
   Widget build(BuildContext context) {
     if (!NetCorgiController.buildEnabled) return const SizedBox.shrink();
     final source = controller ?? NetCorgiController.shared;
-    return ListenableBuilder(
+    return ReviewBuilder(
       listenable: source,
       builder: (context, _) {
         if (!source.active) return const SizedBox.shrink();
@@ -33,7 +36,7 @@ final class NetMockRuleList extends StatelessWidget {
         return Material(
           color: Colors.transparent,
           child: ReorderableListView.builder(
-            key: ValueKey(source.generation),
+            key: ValueKey((source, source.generation)),
             buildDefaultDragHandles: false,
             header: _RuleHeader(source: source, rules: rules),
             itemCount: rules.length,
@@ -67,7 +70,7 @@ final class NetMockRuleList extends StatelessWidget {
 }
 
 /// 列出当前生效的规则数、干预总开关和创建入口。
-final class _RuleHeader extends StatelessWidget {
+final class _RuleHeader extends StatefulWidget {
   /// 取列表当前显示的同一份规则快照。
   const _RuleHeader({required this.source, required this.rules});
 
@@ -76,6 +79,19 @@ final class _RuleHeader extends StatelessWidget {
 
   /// 包括已耗尽及手动关闭的规则。
   final List<Rule> rules;
+
+  /// 变更摘要只属于当前代的规则列表。
+  @override
+  State<_RuleHeader> createState() => _RuleHeaderState();
+}
+
+/// 在列表头保留最近一次导入的数量和标识。
+final class _RuleHeaderState extends State<_RuleHeader> {
+  /// 当前列表操作的目标。
+  NetCorgiController get source => widget.source;
+
+  /// 最近一次完成的导入。
+  MockImportOutcome? _outcome;
 
   /// 独立的列表也能创建规则，内容仅在新路由存活期间保留。
   void _create(BuildContext context) {
@@ -93,7 +109,7 @@ final class _RuleHeader extends StatelessWidget {
     final config = source.config;
     final canRewrite = config.enableRewrite && !config.strictMock;
     final enabled = source.mockEnabled;
-    final active = rules.where(source.isRuleActive).length;
+    final active = widget.rules.where(source.isRuleActive).length;
     final theme = Theme.of(context);
     final transient = source.transientRuleCount;
     final message = switch (source.storageStatus) {
@@ -123,10 +139,16 @@ final class _RuleHeader extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: Text(message, style: theme.textTheme.bodySmall),
           ),
+        if (source.storageStatus == RuleStorageStatus.failed)
+          TextButton(
+            key: const Key('retry-rules'),
+            onPressed: source.flushRules,
+            child: Text(context.nc('重试保存', 'Retry save')),
+          ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          padding: const EdgeInsets.fromLTRB(12, 12, 4, 8),
           child: Row(
-            spacing: 12,
+            spacing: 4,
             children: [
               Switch(
                 key: const Key('toggle-rules'),
@@ -142,14 +164,21 @@ final class _RuleHeader extends StatelessWidget {
                   style: theme.textTheme.titleSmall,
                 ),
               ),
-              FilledButton.tonalIcon(
-                key: const Key('add-rule'),
-                onPressed: config.enableMock || canRewrite
-                    ? () => _create(context)
-                    : null,
-                icon: const Icon(Icons.add_rounded),
-                label: Text(context.nc('新增', 'Add')),
+              Flexible(
+                fit: FlexFit.loose,
+                child: FilledButton.tonal(
+                  key: const Key('add-rule'),
+                  onPressed: config.enableMock || canRewrite
+                      ? () => _create(context)
+                      : null,
+                  child: Text(context.nc('新增', 'Add')),
+                ),
               ),
+              if (source.canExchangeMocks)
+                ExchangeMenu(
+                  owner: source,
+                  onImported: (value) => setState(() => _outcome = value),
+                ),
             ],
           ),
         ),
@@ -173,8 +202,10 @@ final class _RuleHeader extends StatelessWidget {
             ),
           ),
         ),
+        if (_outcome case final outcome?)
+          ImportReceipt(owner: source, outcome: outcome),
         const Divider(height: 1),
-        if (rules.isEmpty)
+        if (widget.rules.isEmpty)
           Padding(
             padding: const EdgeInsets.all(32),
             child: Text(

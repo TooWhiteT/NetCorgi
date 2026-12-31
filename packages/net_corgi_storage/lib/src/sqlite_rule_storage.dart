@@ -1,13 +1,15 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show compute, kDebugMode;
 import 'package:net_corgi_core/net_corgi_core.dart';
 import 'package:path/path.dart' as path;
 import 'package:sqflite/sqflite.dart';
 
+part 'archive_encoding.dart';
+
 /// 独占一个应用私有数据库的调试规则存储。不同客户端组须使用不同的 [namespace]。
-final class SqliteRuleStorage implements RuleStorage {
+final class SqliteRuleStorage implements RuleStoragePreflight {
   /// 延迟到第一次读写才访问平台。[_factory] 和 [_directory] 供测试指定独立的 SQLite 环境。
   SqliteRuleStorage({
     this.namespace = 'default',
@@ -37,11 +39,17 @@ final class SqliteRuleStorage implements RuleStorage {
   /// 限制每行大小，避免 Android 游标窗口装不下大段 JSON。
   static const _chunk = 256 * 1024;
 
+  /// 与核心存档读取限制一致，包括关闭和耗尽的可保存规则。
+  static const _maxRules = 1000;
+
   /// 持有单个打开任务，避免重复打开导致连接泄漏。
   Future<Database>? _opening;
 
   /// 最近提交的定义标识，不持有正文。
   Object? _revision;
+
+  /// 最近一次成功读取或提交的内部格式。事务失败不得提前推进此标记。
+  int? _format;
 
   /// 关闭后不允许写入旧会话。
   bool _closed = false;
@@ -78,12 +86,12 @@ final class SqliteRuleStorage implements RuleStorage {
     return _opening ??= _open();
   }
 
-  /// 在同一个事务中读取计数和定义，先核对总量再加载正文。
+  /// 在同一事务中读取计数和定义，成功后才记录持久化格式与定义标记。
   @override
   Future<RuleArchive?> read() async {
     if (!kDebugMode) return null;
     final db = await _database;
-    return db.transaction((txn) async {
+    final archive = await db.transaction<RuleArchive?>((txn) async {
       final summary = (await txn.rawQuery(
         'SELECT COUNT(*) AS parts, MAX(length(data)) AS largest, '
         'SUM(length(data)) AS bytes FROM definitions',
@@ -112,47 +120,68 @@ final class SqliteRuleStorage implements RuleStorage {
         final json =
             jsonDecode(metadata['metadata'] as String) as Map<String, Object?>;
         json['rules'] = jsonDecode(utf8.decode(bytes.takeBytes()));
-        final archive = RuleArchive.fromJson(json);
-        _revision = archive.revision;
-        return archive;
+        return RuleArchive.fromJson(json);
       } catch (_) {
         throw const FormatException('规则存档解析失败');
       }
     });
+    _revision = archive?.revision;
+    _format = archive?.format;
+    return archive;
   }
 
-  /// 定义变化时原子替换所有分片。仅命中时只写一行计数，提交失败保留原状态。
+  /// 删除已导入规则后仍保留成功升级过的格式，不将旧定义误配给新元数据。
+  RuleArchive _forDatabase(RuleArchive archive) =>
+      _format == 2 ? archive.asFormat2() : archive;
+
+  /// 按实际 JSON 编码计量过滤后的候选快照，超限时提前停止，不创建数据库。
+  @override
+  bool canStore(RuleArchive archive) {
+    if (!kDebugMode || _closed) return false;
+    try {
+      final candidate = _forDatabase(archive);
+      _checkedMetadata(candidate);
+      return candidate.definitionBytes <= _maxBytes;
+    } on StateError {
+      return false;
+    }
+  }
+
+  /// 定义或格式变化时原子替换所有分片。仅计次时写元数据，提交失败保留旧标记。
   @override
   Future<void> write(RuleArchive archive) async {
     if (!kDebugMode) return;
-    if (archive.rules.length > 1000) throw StateError('持久化规则过多');
+    final candidate = _forDatabase(archive);
+    final metadata = _checkedMetadata(candidate);
+    final changed =
+        _format != candidate.format ||
+        !identical(_revision, candidate.revision);
+    final parts = !changed
+        ? null
+        : candidate.definitionBytes > _chunk
+        ? await compute(
+            _encodeDefinitions,
+            candidate,
+            debugLabel: 'NetCorgi SQLite',
+          )
+        : _encodeDefinitions(candidate);
     final db = await _database;
-    final changed = !identical(_revision, archive.revision);
-    final data = changed
-        ? JsonUtf8Encoder().convert(archive.definitions)
-        : null;
-    if (data != null && data.length > _maxBytes) throw StateError('规则存档过大');
     await db.transaction((txn) async {
       final batch = txn.batch();
-      if (data != null) {
+      if (parts != null) {
         batch.delete('definitions');
-        for (var offset = 0; offset < data.length; offset += _chunk) {
-          final end = (offset + _chunk).clamp(0, data.length);
-          batch.insert('definitions', {
-            'part': offset ~/ _chunk,
-            'data': data is Uint8List
-                ? Uint8List.sublistView(data, offset, end)
-                : Uint8List.fromList(data.sublist(offset, end)),
-          });
+        for (var index = 0; index < parts.length; index++) {
+          batch.insert('definitions', {'part': index, 'data': parts[index]});
         }
       }
       batch.insert('state', {
         'id': 1,
-        'metadata': jsonEncode(archive.metadata),
+        'metadata': metadata,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
       await batch.commit(noResult: true);
     });
-    _revision = archive.revision;
+    _revision = candidate.revision;
+    _format = candidate.format;
   }
 
   /// 释放当前句柄，打开失败的库也允许通过 [clear] 删除。
@@ -160,6 +189,7 @@ final class SqliteRuleStorage implements RuleStorage {
     final opening = _opening;
     _opening = null;
     _revision = null;
+    _format = null;
     if (opening == null) return;
     final Database db;
     try {

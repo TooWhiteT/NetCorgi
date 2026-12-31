@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:net_corgi_core/net_corgi_core.dart';
 
+import '../exchange/transfer.dart';
+
 /// 请求采集和完成期限，暂停采集不改变规则匹配。
 final class CaptureConfig {
   /// 配置采集的初始开关和判定时限。
@@ -43,12 +45,16 @@ final class StorageConfig {
 final class MockConfig {
   /// 开关独立于运行时总开关。
   const MockConfig({
+    this.transfer = const MockTransfer(),
     this.enableMock,
     this.enableRewrite,
     this.strictMock,
     this.maxRules = 100,
     this.maxBytes = 4 * 1024 * 1024,
   });
+
+  /// 规则页主动交换时使用的文件与剪贴板适配器。
+  final MockTransfer transfer;
 
   /// 是否允许本地响应和异常。
   final bool? enableMock;

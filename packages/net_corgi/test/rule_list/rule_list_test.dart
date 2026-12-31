@@ -84,7 +84,8 @@ void main() {
     )!;
     await tester.pumpAndSettle();
     expect(find.text('1 active'), findsOneWidget);
-    expect(find.textContaining('page=1'), findsOneWidget);
+    // 同一受限规则中的其他查询值也不应暴露。
+    expect(find.textContaining('page=1'), findsNothing);
     expect(find.textContaining('SECRET_MARKER'), findsNothing);
     expect(find.textContaining(privacyPlaceholder), findsOneWidget);
     await _menu(tester, rule.id, 'Duplicate');

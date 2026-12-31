@@ -54,7 +54,8 @@ final class RuleTile extends StatelessWidget {
     final parts = <String>[];
     for (final entry in query.entries.take(8)) {
       final name = entry.key;
-      if (name.length > 128 || source.config.privacy.sensitive(name)) {
+      if (name.length > 128 ||
+          source.config.privacy.forRequest.sensitive(name)) {
         parts.add('${name.length > 128 ? '…' : name}=$privacyPlaceholder');
         continue;
       }
@@ -92,8 +93,11 @@ final class RuleTile extends StatelessWidget {
       color: colors.onSurfaceVariant,
     );
     final action = _action(context);
-    final hasName = rule.name != rule.kind.name && rule.name.isNotEmpty;
-    final query = _query();
+    final visible = MockExchange(privacy: source.config.privacy)
+        .canDisplay(rule);
+    final hasName =
+        visible && rule.name != rule.kind.name && rule.name.isNotEmpty;
+    final query = visible ? _query() : '';
     final remaining = rule.remaining;
     final supported = rule.kind == RuleKind.rewrite
         ? source.config.enableRewrite && !source.config.strictMock
@@ -118,7 +122,11 @@ final class RuleTile extends StatelessWidget {
             ),
             Expanded(
               child: Text(
-                hasName ? '${rule.name} · $action' : action,
+                !visible
+                    ? '${rule.id} · $action'
+                    : hasName
+                    ? '${rule.name} · $action'
+                    : action,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.titleSmall?.copyWith(
@@ -140,25 +148,29 @@ final class RuleTile extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 5,
             children: [
-              Text(
-                '${rule.method ?? '*'}  ${rule.path ?? '*'}',
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium,
-              ),
-              Text(
-                _origin(context),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: info,
-              ),
-              if (query.isNotEmpty)
+              if (!visible)
+                const Text(privacyPlaceholder)
+              else ...[
                 Text(
-                  query,
+                  '${rule.method ?? '*'}  ${rule.path ?? '*'}',
                   maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium,
+                ),
+                Text(
+                  _origin(context),
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: info,
                 ),
+                if (query.isNotEmpty)
+                  Text(
+                    query,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: info,
+                  ),
+              ],
               Wrap(
                 spacing: 12,
                 runSpacing: 4,

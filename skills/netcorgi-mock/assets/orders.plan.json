@@ -1,0 +1,39 @@
+{
+  "name": "商城订单联调",
+  "baseUrl": "https://api.example.test/api",
+  "client": "API",
+  "entities": {
+    "orders": [
+      {
+        "id": 10001,
+        "amount": 19900
+      },
+      {
+        "id": 10002,
+        "amount": 6900
+      }
+    ]
+  },
+  "operations": [
+    {
+      "key": "shop.orders.list",
+      "name": "订单列表",
+      "method": "GET",
+      "path": "/orders",
+      "kind": "list",
+      "entity": "orders",
+      "alternates": [
+        "empty",
+        "timeout"
+      ]
+    },
+    {
+      "key": "shop.orders.detail",
+      "name": "订单详情",
+      "method": "GET",
+      "path": "/orders/{id}",
+      "kind": "detail",
+      "entity": "orders"
+    }
+  ]
+}

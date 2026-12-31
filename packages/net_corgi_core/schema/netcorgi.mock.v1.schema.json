@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "NetCorgi Mock 交换格式 v1",
+  "description": "仅约束交换文件结构。字节、重复键、数值原文、地址与隐私检查由核心完成。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "version", "name", "rules"],
+  "properties": {
+    "format": { "const": "netcorgi.mock" },
+    "version": { "const": 1 },
+    "name": { "$ref": "#/$defs/label", "maxLength": 80 },
+    "source": { "enum": ["apikit", "openapi", "markdown", "manual", "netcorgi"] },
+    "rules": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "items": { "$ref": "#/$defs/rule" }
+    }
+  },
+  "$defs": {
+    "label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "\\S",
+      "not": { "pattern": "[\\u0000-\\u001f\\u007f-\\u009f]" }
+    },
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "name", "match", "action"],
+      "properties": {
+        "key": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$" },
+        "name": { "$ref": "#/$defs/label" },
+        "scenario": { "type": "string", "pattern": "^[a-z0-9_-]{1,32}$" },
+        "enabled": { "type": "boolean", "default": false },
+        "priority": { "type": "integer", "minimum": -2147483648, "maximum": 2147483647, "default": 0 },
+        "times": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "match": { "$ref": "#/$defs/match" },
+        "action": { "oneOf": [{ "$ref": "#/$defs/mock" }, { "$ref": "#/$defs/mockError" }] }
+      },
+      "if": {
+        "properties": {
+          "match": { "properties": { "method": { "pattern": "^[Hh][Ee][Aa][Dd]$" } } }
+        }
+      },
+      "then": { "properties": { "action": { "properties": { "body": { "type": "null" } } } } }
+    },
+    "match": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "scheme", "host", "path"],
+      "properties": {
+        "client": { "$ref": "#/$defs/label" },
+        "method": { "type": "string", "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$" },
+        "scheme": { "type": "string", "pattern": "^[Hh][Tt][Tt][Pp][Ss]?$" },
+        "host": { "type": "string", "pattern": "^[^\\s/*@?#\\\\]+$" },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "path": { "type": "string", "maxLength": 4096, "pattern": "^/[^\\s?#{}\\\\]*$" },
+        "query": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string" }
+          }
+        }
+      }
+    },
+    "delay": { "type": "integer", "minimum": 0, "maximum": 60000, "default": 0 },
+    "mock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "statusCode", "body"],
+      "properties": {
+        "type": { "const": "mock" },
+        "statusCode": { "type": "integer", "minimum": 100, "maximum": 599 },
+        "contentType": {
+          "type": "string",
+          "pattern": "^[Aa][Pp][Pp][Ll][Ii][Cc][Aa][Tt][Ii][Oo][Nn]/([a-zA-Z0-9!#$%&'^_+.|~-]+\\+)?[Jj][Ss][Oo][Nn]( *; *[Cc][Hh][Aa][Rr][Ss][Ee][Tt] *= *[Uu][Tt][Ff]-8)?$",
+          "default": "application/json"
+        },
+        "delayMs": { "$ref": "#/$defs/delay" },
+        "body": {}
+      },
+      "if": { "properties": { "statusCode": { "enum": [204, 205, 304] } } },
+      "then": { "properties": { "body": { "type": "null" } } }
+    },
+    "mockError": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "error"],
+      "properties": {
+        "type": { "const": "mockError" },
+        "error": { "enum": ["timeout", "connection"] },
+        "delayMs": { "$ref": "#/$defs/delay" }
+      }
+    }
+  }
+}

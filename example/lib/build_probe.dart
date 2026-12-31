@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:net_corgi_dio/net_corgi_dio.dart';
 
@@ -32,6 +33,8 @@ Future<void> main() async {
       strictRejected = true;
     }
     final store = NetCorgi.controller.engine != null;
+    final exchange = NetCorgi.controller.canExchangeMocks;
+    final noFileChannel = !kDebugMode && await _fileChannelAbsent();
     final data = <String, Object>{
       'mode': kDebugMode
           ? 'debug'
@@ -44,6 +47,8 @@ Future<void> main() async {
       'records': NetCorgi.records.length,
       'rules': NetCorgi.rules.length,
       'store': store,
+      'exchange': exchange,
+      if (!kDebugMode) 'noFileChannel': noFileChannel,
       'strictRejected': strictRejected,
     };
     final valid =
@@ -52,11 +57,26 @@ Future<void> main() async {
         NetCorgi.records.length == (expected ? 2 : 0) &&
         NetCorgi.rules.length == (expected ? 2 : 0) &&
         store == expected &&
+        exchange == kDebugMode &&
+        (kDebugMode || noFileChannel) &&
         strictRejected != expected;
     runApp(_Report(valid: valid, data: data));
   } finally {
     dio.close(force: true);
   }
+}
+
+/// 用无效凭证探测原生通道。即使注册错误也不会打开选择器或读写文件。
+Future<bool> _fileChannelAbsent() async {
+  try {
+    await const MethodChannel('dev.netcorgi/mock')
+        .invokeMethod<void>('discard', {'token': 'unused-probe'});
+  } on MissingPluginException {
+    return true;
+  } on PlatformException {
+    return false;
+  }
+  return false;
 }
 
 /// 将运行验证摘要同时显示在设备上并输出单行可采集结果。

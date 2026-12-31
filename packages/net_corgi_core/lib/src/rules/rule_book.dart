@@ -28,8 +28,33 @@ final class RuleBook {
   /// 列表、总开关或命中次数发生变化时的通知。
   final void Function()? onChanged;
 
-  /// 保持面板排序的内部列表。
-  final List<Rule> _rules = [];
+  /// 保持面板排序的内部列表。批量提交时一次替换整张表。
+  List<Rule> _rules = [];
+
+  /// 定义、顺序或开关变化后递增，独立于存档缓存和请求计数。
+  int _generation = 0;
+
+  /// 仅用于发现同步校验回调中的重入命中，预览等待期间的命中另行合并。
+  int _hitRevision = 0;
+
+  /// 可用的最近一次导入预览凭证，不持有文件和正文。
+  Object? _importToken;
+
+  /// 可用的最近一次导出预览凭证。
+  Object? _exportToken;
+
+  /// 不延长导出计划生命周期，仅用于在策略变更时释放预编码字节。
+  WeakReference<MockExportPlan>? _latestExport;
+
+  /// 宿主策略发生变化时同步撤销所有交换凭证，不影响请求、计数或存档。
+  void invalidateMockPreviews() {
+    _checkedPrivacy = null;
+    _latestExport?.target?.cancel();
+    _latestExport = null;
+    // 使用新标识，使隐私回调内的重入也能使正在构造的预览失效。
+    _importToken = Object();
+    _exportToken = Object();
+  }
 
   /// 返回不可修改的当前规则快照。
   List<Rule> get rules => List.unmodifiable(_rules);
@@ -42,6 +67,9 @@ final class RuleBook {
 
   /// 只有规则定义或排序变化时才更换标记，命中不需要重新编码正文。
   Object _revision = Object();
+
+  /// 恢复时读到的内部格式下限。过滤后没有导入项也保留原存档版本。
+  int _restoredFormat = 1;
 
   /// 同一批定义和隐私设置只扫描一次可能很大的合成正文。
   PrivacyConfig? _checkedPrivacy;
@@ -64,6 +92,7 @@ final class RuleBook {
       enabled,
       List.unmodifiable(_rules.where((rule) => !_transient.contains(rule.id))),
       _revision,
+      minimumFormat: _restoredFormat,
     );
   }
 
@@ -81,6 +110,7 @@ final class RuleBook {
     _checkBytes(bytes);
     _bytes = bytes;
     _sequence = archive.sequence;
+    _restoredFormat = archive.format;
     _enabled = archive.enabled;
     _rules.addAll(accepted);
     _checkedPrivacy = privacy;
@@ -105,10 +135,10 @@ final class RuleBook {
     _notify(definitionsChanged: false);
   }
 
-  /// 将 [rule] 追加到列表末尾，分配新标识并重置计数。
+  /// 将 [rule] 追加到列表末尾，分配新标识、清除导入身份并重置计数。
   Rule add(Rule rule) {
     if (_rules.length >= maxRules) throw StateError('规则条数达到上限');
-    _checkBytes(_bytes + rule._bytes);
+    _checkBytes(_bytes + rule._definitionBytes);
     final registered = Rule._snapshot(
       rule,
       id: 'rule-${++_sequence}',
@@ -117,24 +147,26 @@ final class RuleBook {
       hits: 0,
     );
     _rules.add(registered);
-    _bytes += rule._bytes;
+    _bytes += registered._bytes;
     _notify();
     return registered;
   }
 
-  /// 用 [rule] 更新 [id] 的动作与条件，重新计算生效次数，保持原位置和开关。
+  /// 用 [rule] 更新 [id] 的动作与条件，重置次数，保留原位置、开关和导入身份。
   Rule replace(String id, Rule rule) {
     final index = _index(id);
     final previous = _rules[index];
-    final nextBytes = _bytes - previous._bytes + rule._bytes;
-    _checkBytes(nextBytes);
     final updated = Rule._snapshot(
       rule,
       id: id,
+      externalKey: previous.externalKey,
+      scenario: previous.scenario,
       version: previous.version + 1,
       enabled: previous.enabled,
       hits: 0,
     );
+    final nextBytes = _bytes - previous._bytes + updated._bytes;
+    _checkBytes(nextBytes);
     _rules[index] = updated;
     _bytes = nextBytes;
     _notify();
@@ -152,7 +184,11 @@ final class RuleBook {
 
   /// 移除全部规则，已获取快照的请求仍按其选定版本执行。
   void clear() {
-    if (_rules.isEmpty) return;
+    if (_rules.isEmpty) {
+      // 释放空实例时也不能让待确认的新增计划继续提交。
+      _generation++;
+      return;
+    }
     _rules.clear();
     _bytes = 0;
     _notify();
@@ -166,6 +202,8 @@ final class RuleBook {
     _rules[index] = Rule._snapshot(
       previous,
       id: id,
+      externalKey: previous.externalKey,
+      scenario: previous.scenario,
       version: previous.version + 1,
       enabled: enabled,
       hits: previous.hits,
@@ -182,64 +220,48 @@ final class RuleBook {
     _notify();
   }
 
+  /// 在当前表只读预览，使用 [resume] 可查看恢复总开关后的去向。
+  RuleDecision preview(
+    String client,
+    String method,
+    Uri uri, {
+    bool strictMock = false,
+    bool resume = false,
+  }) => _preview(
+    this,
+    _rules,
+    client,
+    method,
+    uri,
+    strictMock,
+    enabled || resume,
+  );
+
   /// 按优先级和列表顺序选中一条规则，并返回已扣次的不可变快照。
   Rule? select(String client, String method, Uri uri) {
     if (!enabled || _rules.isEmpty) return null;
-    final verb = method.toUpperCase();
-    var best = -1;
-    for (var index = 0; index < _rules.length; index++) {
-      final rule = _rules[index];
-      if (best >= 0 && rule.priority <= _rules[best].priority) continue;
-      if (!rule.enabled || rule.remaining == 0) continue;
-      if (rule.kind == RuleKind.rewrite ? !enableRewrite : !enableMock) {
-        continue;
-      }
-      if (_matches(rule, client, verb, uri)) best = index;
-    }
+    final best = _winner(this, _rules, client, method, uri);
     if (best == -1) return null;
     final winner = _rules[best];
     final selected = Rule._snapshot(
       winner,
       id: winner.id,
+      externalKey: winner.externalKey,
+      scenario: winner.scenario,
       version: winner.version,
       enabled: true,
       hits: winner.hits + 1,
     );
     // 先更新表再发出通知，监听者即使同步重入也不能再次占用同一次机会。
     _rules[best] = selected;
-    _notify(definitionsChanged: false);
+    _hitRevision++;
+    _notify(definitionsChanged: false, hitOnly: true);
     return selected;
   }
 
-  /// 所有已指定条件都必须满足。直接比较编码路径，不合并转义的斜杠。
-  bool _matches(Rule rule, String client, String verb, Uri uri) {
-    if (rule.client != null && rule.client != client ||
-        rule.scheme != null && rule.scheme != uri.scheme ||
-        rule.host != null && rule.host != uri.host ||
-        rule.port != null && rule.port != uri.port ||
-        rule.method != null && rule.method != verb ||
-        rule.path != null && rule.path != uri.path) {
-      return false;
-    }
-    final conditions = rule.query;
-    if (conditions == null || conditions.isEmpty) return true;
-    try {
-      for (final entry in conditions.entries) {
-        final values = uri.queryParametersAll[entry.key];
-        if (values == null || values.length != entry.value.length) return false;
-        for (var i = 0; i < values.length; i++) {
-          if (values[i] != entry.value[i]) return false;
-        }
-      }
-    } on FormatException {
-      // 非法编码的 Query 不能匹配带值条件，其他通用规则仍可参与选择。
-      return false;
-    }
-    return true;
-  }
-
   /// 状态已提交后才通知订阅者，展示故障不能把已命中的模拟变成真实请求。
-  void _notify({bool definitionsChanged = true}) {
+  void _notify({bool definitionsChanged = true, bool hitOnly = false}) {
+    if (!hitOnly) _generation++;
     if (definitionsChanged) _checkedPrivacy = null;
     try {
       onChanged?.call();

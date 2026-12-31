@@ -1,0 +1,132 @@
+{
+  "format": "netcorgi.mock",
+  "version": 1,
+  "source": "openapi",
+  "name": "商城订单联调",
+  "rules": [
+    {
+      "key": "shop.orders.list.success",
+      "name": "订单列表 · 正常",
+      "scenario": "success",
+      "enabled": true,
+      "priority": 0,
+      "match": {
+        "client": "API",
+        "method": "GET",
+        "scheme": "https",
+        "host": "api.example.test",
+        "port": 443,
+        "path": "/api/orders"
+      },
+      "action": {
+        "type": "mock",
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "items": [
+            {
+              "id": 10001,
+              "amount": 21900
+            },
+            {
+              "id": 10002,
+              "amount": 6900
+            }
+          ],
+          "total": 2
+        }
+      }
+    },
+    {
+      "key": "shop.orders.detail.10001.success",
+      "name": "订单详情 10001 · 正常",
+      "scenario": "success",
+      "enabled": true,
+      "priority": 0,
+      "match": {
+        "client": "API",
+        "method": "GET",
+        "scheme": "https",
+        "host": "api.example.test",
+        "port": 443,
+        "path": "/api/orders/10001"
+      },
+      "action": {
+        "type": "mock",
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "id": 10001,
+          "amount": 21900
+        }
+      }
+    },
+    {
+      "key": "shop.orders.detail.10002.success",
+      "name": "订单详情 10002 · 正常",
+      "scenario": "success",
+      "enabled": true,
+      "priority": 0,
+      "match": {
+        "client": "API",
+        "method": "GET",
+        "scheme": "https",
+        "host": "api.example.test",
+        "port": 443,
+        "path": "/api/orders/10002"
+      },
+      "action": {
+        "type": "mock",
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "id": 10002,
+          "amount": 6900
+        }
+      }
+    },
+    {
+      "key": "shop.orders.list.empty",
+      "name": "订单列表 · 空列表",
+      "scenario": "empty",
+      "enabled": false,
+      "priority": 10,
+      "match": {
+        "client": "API",
+        "method": "GET",
+        "scheme": "https",
+        "host": "api.example.test",
+        "port": 443,
+        "path": "/api/orders"
+      },
+      "action": {
+        "type": "mock",
+        "statusCode": 200,
+        "contentType": "application/json",
+        "body": {
+          "items": [],
+          "total": 0
+        }
+      }
+    },
+    {
+      "key": "shop.orders.list.timeout",
+      "name": "订单列表 · 超时",
+      "scenario": "timeout",
+      "enabled": false,
+      "priority": 10,
+      "match": {
+        "client": "API",
+        "method": "GET",
+        "scheme": "https",
+        "host": "api.example.test",
+        "port": 443,
+        "path": "/api/orders"
+      },
+      "action": {
+        "type": "mockError",
+        "error": "timeout"
+      }
+    }
+  ]
+}

@@ -45,12 +45,24 @@ final class NetCorgiEngine implements NetCorgiAdapter {
   /// 已释放的实例不得再创建尝试。
   bool _disposed = false;
 
+  /// 预览当前请求的实际去向，不扣次、不记录，也不触发传输。
+  RuleDecision preview(NetRequest request) {
+    if (_disposed) throw StateError('检查器已释放');
+    return book.preview(
+      request.client,
+      request.method,
+      request.uri,
+      strictMock: strictMock,
+    );
+  }
+
   /// 固定动作后才接触展示逻辑，过滤、暂停与记录失败均不改变动作。
   @override
   NetAttempt start(NetRequest request) {
     if (_disposed) throw StateError('检查器已释放');
+    final enabled = book.enabled;
     final rule = book.select(request.client, request.method, request.uri);
-    final attempt = _Attempt(this, ++_sequence, rule);
+    final attempt = _Attempt(this, ++_sequence, rule, enabled);
     try {
       attempt._recorded = store.start(attempt.id, request, _clock.now());
     } catch (_) {
@@ -88,18 +100,14 @@ final class NetCorgiEngine implements NetCorgiAdapter {
 
 /// 从开始到交付共用一个完成标志，避免延迟与取消重复交付。
 final class _Attempt implements NetAttempt {
-  /// 记录单调时刻和已经扣减次数的规则版本。
-  _Attempt(this._engine, this.id, this._rule)
+  /// 按选择时的开关和已扣次的规则版本固定去向，避免通知期间重入改变决定。
+  _Attempt(this._engine, this.id, this._rule, bool enabled)
     : _started = _engine._clock.elapsed(),
-      _blocked = !_engine.strictMock
-          ? null
-          : !_engine.book.enabled
-          ? 'mockDisabled'
-          : _rule == null
-          ? 'unmatched'
-          : _rule.kind == RuleKind.rewrite
-          ? 'rewriteBlocked'
-          : null;
+      _decision = RuleDecision(
+        _rule,
+        enabled: enabled,
+        strictMock: _engine.strictMock,
+      );
 
   /// 所属实例，仅调用其脱敏存储。
   final NetCorgiEngine _engine;
@@ -107,8 +115,11 @@ final class _Attempt implements NetAttempt {
   /// 本次选择的规则不可随界面编辑变化。
   final Rule? _rule;
 
+  /// 与只读预览共用的执行决定。
+  final RuleDecision _decision;
+
   /// 严格模式的拦截原因。
-  final String? _blocked;
+  String? get _blocked => _decision.blockedReason;
 
   /// 单调起点。
   final Duration _started;
@@ -131,8 +142,7 @@ final class _Attempt implements NetAttempt {
 
   /// 严格模式和本地规则均不进入传输层。
   @override
-  bool get local =>
-      _engine.strictMock || (_rule != null && _rule.kind != RuleKind.rewrite);
+  bool get local => _decision.local;
 
   /// 是否需要在交付前确认有限次数已写入存储。
   @override

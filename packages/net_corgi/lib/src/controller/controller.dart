@@ -9,6 +9,8 @@ import 'config.dart';
 export 'config.dart';
 
 part 'persistence.dart';
+part 'mock_exchange.dart';
+part 'mock_preview.dart';
 
 /// 在当前 isolate 内管理一组客户端的生命周期，并按帧合并面板通知。
 final class NetCorgiController extends ChangeNotifier {
@@ -75,6 +77,17 @@ final class NetCorgiController extends ChangeNotifier {
 
   /// 停用或重建后使旧编辑器和内部路由失效。
   int _generation = 0;
+
+  /// 新的读取操作优先，避免先启动的后台解析替换稍后签发的预览。
+  int _importRequest = 0;
+
+  /// 宿主原地更新隐私配置或路径回调后调用，通知已打开的页面立即撤下旧内容。
+  void notifyPrivacyChanged() {
+    if (_disposed || !active) return;
+    _importRequest++;
+    _engine?.book.invalidateMockPreviews();
+    notifyListeners();
+  }
 
   /// 界面所绑定的实例代数。
   int get generation => _generation;

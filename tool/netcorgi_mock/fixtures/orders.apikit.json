@@ -1,0 +1,209 @@
+{
+  "project_id": "shop",
+  "branch_name": "preview",
+  "total": 2,
+  "pages": [
+    {
+      "page": 1,
+      "success": true,
+      "items": [
+        {
+          "project_id": "shop",
+          "api_id": 101,
+          "name": "订单读取",
+          "method": "GET",
+          "path": "/orders"
+        }
+      ],
+      "has_more": true
+    },
+    {
+      "page": 2,
+      "success": true,
+      "items": [
+        {
+          "project_id": "shop",
+          "api_id": 101,
+          "name": "订单读取",
+          "method": "GET",
+          "path": "/orders"
+        },
+        {
+          "project_id": "shop",
+          "api_id": 102,
+          "name": "订单读取",
+          "method": "GET",
+          "path": "/orders/{id}"
+        }
+      ],
+      "has_more": false
+    }
+  ],
+  "details": [
+    {
+      "project_id": "shop",
+      "api_id": 101,
+      "branch_name": "preview",
+      "success": true,
+      "data": {
+        "openapi": "3.0.3",
+        "servers": [
+          {
+            "url": "https://api.example.test/api"
+          }
+        ],
+        "components": {
+          "schemas": {
+            "Order": {
+              "type": "object",
+              "required": [
+                "id",
+                "amount"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "amount": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "金额，整数分"
+                }
+              }
+            }
+          }
+        },
+        "info": {
+          "title": "合成订单接口",
+          "version": "1"
+        },
+        "paths": {
+          "/orders": {
+            "get": {
+              "operationId": "listOrders",
+              "summary": "订单读取",
+              "parameters": [
+                {
+                  "name": "page",
+                  "in": "query",
+                  "required": false,
+                  "schema": {
+                    "type": "integer"
+                  }
+                }
+              ],
+              "responses": {
+                "200": {
+                  "description": "成功",
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "type": "object",
+                        "required": [
+                          "items",
+                          "total"
+                        ],
+                        "properties": {
+                          "items": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/components/schemas/Order"
+                            }
+                          },
+                          "total": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        }
+                      },
+                      "example": {
+                        "items": [
+                          {
+                            "id": 80001,
+                            "amount": 12345
+                          }
+                        ],
+                        "total": 1
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "project_id": "shop",
+      "api_id": 102,
+      "branch_name": "preview",
+      "success": true,
+      "data": {
+        "openapi": "3.0.3",
+        "servers": [
+          {
+            "url": "https://api.example.test/api"
+          }
+        ],
+        "components": {
+          "schemas": {
+            "Order": {
+              "type": "object",
+              "required": [
+                "id",
+                "amount"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "amount": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "金额，整数分"
+                }
+              }
+            }
+          }
+        },
+        "info": {
+          "title": "合成订单接口",
+          "version": "1"
+        },
+        "paths": {
+          "/orders/{id}": {
+            "get": {
+              "operationId": "getOrder",
+              "summary": "订单读取",
+              "parameters": [
+                {
+                  "name": "id",
+                  "in": "path",
+                  "required": true,
+                  "schema": {
+                    "type": "integer"
+                  }
+                }
+              ],
+              "responses": {
+                "200": {
+                  "description": "成功",
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "$ref": "#/components/schemas/Order"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

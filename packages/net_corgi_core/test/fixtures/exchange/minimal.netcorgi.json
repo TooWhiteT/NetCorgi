@@ -1,0 +1,13 @@
+{
+  "format": "netcorgi.mock",
+  "version": 1,
+  "name": "最小样本",
+  "rules": [
+    {
+      "key": "demo.list",
+      "name": "列表",
+      "match": {"method": "GET", "scheme": "https", "host": "api.example.test", "path": "/products"},
+      "action": {"type": "mock", "statusCode": 200, "body": []}
+    }
+  ]
+}

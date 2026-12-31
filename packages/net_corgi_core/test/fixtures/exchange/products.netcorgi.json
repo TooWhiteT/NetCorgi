@@ -1,0 +1,75 @@
+{
+  "format": "netcorgi.mock",
+  "version": 1,
+  "name": "商品列表联调",
+  "source": "manual",
+  "rules": [
+    {
+      "key": "demo.products.list.success",
+      "name": "商品列表 · 正常",
+      "scenario": "success",
+      "enabled": true,
+      "match": {
+        "client": "API",
+        "method": "GET",
+        "scheme": "https",
+        "host": "api.example.test",
+        "port": 443,
+        "path": "/products"
+      },
+      "action": {
+        "type": "mock",
+        "statusCode": 200,
+        "contentType": "application/json",
+        "delayMs": 120,
+        "body": {
+          "revision": 101,
+          "data": {
+            "items": [
+              { "name": "绿色杯子", "price": 19 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "key": "demo.products.list.empty",
+      "name": "商品列表 · 空一次",
+      "scenario": "empty",
+      "enabled": false,
+      "priority": 10,
+      "times": 1,
+      "match": {
+        "client": "API",
+        "method": "GET",
+        "scheme": "https",
+        "host": "api.example.test",
+        "path": "/products"
+      },
+      "action": {
+        "type": "mock",
+        "statusCode": 200,
+        "body": { "revision": 102, "data": { "items": [] } }
+      }
+    },
+    {
+      "key": "demo.products.list.timeout",
+      "name": "商品列表 · 超时",
+      "scenario": "timeout",
+      "enabled": false,
+      "priority": 10,
+      "match": {
+        "client": "API",
+        "method": "GET",
+        "scheme": "https",
+        "host": "api.example.test",
+        "path": "/products"
+      },
+      "action": {
+        "type": "mockError",
+        "error": "timeout",
+        "delayMs": 300
+      }
+    }
+  ]
+}

@@ -1,13 +1,32 @@
-/// 网络规则及其同步匹配、数据校验与 JSON 编辑操作。
+/// 网络规则、同步匹配与文件交换。只有库内的提交路径可以赋予规则外部身份。
 library;
+
+import 'dart:collection';
+import 'dart:convert';
+import 'dart:isolate';
+import 'dart:typed_data';
 
 import '../capture/privacy.dart';
 
 part 'json_edit.dart';
 part 'json_value.dart';
 part 'rule.dart';
+part 'rule_facts.dart';
 part 'rule_archive.dart';
 part 'rule_book.dart';
+part 'decision.dart';
+part '../exchange/exchange.dart';
+part '../exchange/diagnostics.dart';
+part '../exchange/reader.dart';
+part '../exchange/validation.dart';
+part '../exchange/target.dart';
+part '../exchange/privacy.dart';
+part '../exchange/writer.dart';
+part '../exchange/import_plan.dart';
+part '../exchange/import_builder.dart';
+part '../exchange/import_commit.dart';
+part '../exchange/export_plan.dart';
+part '../exchange/export_builder.dart';
 
 /// 记录允许保留的错误类别，不携带宿主的异常对象。
 enum NetError {

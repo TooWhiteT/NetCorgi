@@ -9,8 +9,16 @@ import 'json_node.dart';
 
 /// 可嵌入的 JSON 树与文本查看器。只应传入允许展示的脱敏值。
 final class NetJsonViewer extends StatefulWidget {
-  /// 展示一个 JSON [value]，可将 [header] 放在同一滚动区域内。
-  const NetJsonViewer({super.key, required this.value, this.header});
+  /// 展示 [value]。交换预览通过 [allowCopy] 关闭独立的复制入口。
+  const NetJsonViewer({
+    super.key,
+    required this.value,
+    this.header,
+    this.allowCopy = true,
+  });
+
+  /// 是否可从当前查看器复制正文。
+  final bool allowCopy;
 
   /// 已经过滤的 JSON 值或文本。
   final Object? value;
@@ -116,12 +124,13 @@ final class _NetJsonViewerState extends State<NetJsonViewer> {
                           ),
                         ),
                       ),
-                      IconButton(
-                        key: const ValueKey('copy-body'),
-                        tooltip: context.nc('复制正文', 'Copy body'),
-                        icon: const Icon(Icons.copy_outlined, size: 20),
-                        onPressed: _copy,
-                      ),
+                      if (widget.allowCopy)
+                        IconButton(
+                          key: const ValueKey('copy-body'),
+                          tooltip: context.nc('复制正文', 'Copy body'),
+                          icon: const Icon(Icons.copy_outlined, size: 20),
+                          onPressed: _copy,
+                        ),
                     ],
                   ),
                 );

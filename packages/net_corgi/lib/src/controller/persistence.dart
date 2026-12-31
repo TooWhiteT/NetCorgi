@@ -26,6 +26,13 @@ final class _RulePersistence {
   /// 专属于当前检查器的存储。
   final RuleStorage storage;
 
+  /// 仅在允许写入且存储声明限额时提供导入预检，读取失败的会话只改内存。
+  MockImportPreflight? get preflight {
+    if (status == RuleStorageStatus.unavailable) return null;
+    final target = storage;
+    return target is RuleStoragePreflight ? target.canStore : null;
+  }
+
   /// 状态变化时通知规则页。
   final void Function() signal;
 

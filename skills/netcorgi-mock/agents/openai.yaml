@@ -1,0 +1,4 @@
+interface:
+  display_name: "NetCorgi Mock"
+  short_description: "从接口文档生成、增量更新和校验 NetCorgi Mock 规则文件"
+  default_prompt: "用 $netcorgi-mock 将指定接口文档转换为可导入的 NetCorgi Mock 文件并校验。"

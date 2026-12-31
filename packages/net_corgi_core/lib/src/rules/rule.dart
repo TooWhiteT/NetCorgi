@@ -2,8 +2,12 @@ part of 'rules.dart';
 
 /// 描述匹配范围和动作的只读快照。加入 [RuleBook] 后取得标识与版本。
 final class Rule {
-  /// 模拟 HTTP 响应。[delay] 仅延后交付，不产生超时。
+  /// 只在同一冻结定义及其计数、开关快照之间共享的有界计量结果。
+  final _RuleFacts _facts;
+
+  /// 模拟 HTTP 响应。[enabled] 指定初始开关，[delay] 仅延后交付，不产生超时。
   Rule.mock({
+    bool enabled = true,
     String? client,
     String? scheme,
     String? host,
@@ -20,6 +24,7 @@ final class Rule {
     Duration delay = Duration.zero,
   }) : this._(
          kind: RuleKind.mock,
+         enabled: enabled,
          client: client,
          scheme: scheme,
          host: host,
@@ -36,8 +41,9 @@ final class Rule {
          delay: delay,
        );
 
-  /// 模拟超时或连接失败。HTTP 错误使用 [Rule.mock] 指定状态码。
+  /// 模拟超时或连接失败。[enabled] 指定初始开关，HTTP 错误使用 [Rule.mock]。
   Rule.mockError({
+    bool enabled = true,
     String? client,
     String? scheme,
     String? host,
@@ -52,6 +58,7 @@ final class Rule {
     Duration delay = Duration.zero,
   }) : this._(
          kind: RuleKind.mockError,
+         enabled: enabled,
          client: client,
          scheme: scheme,
          host: host,
@@ -98,9 +105,10 @@ final class Rule {
          onResponse: onResponse,
        );
 
-  /// 在首次注册前检查配置并冻结所有可变输入。
+  /// 在首次注册前检查配置并冻结所有可变输入，保留初始开关 [enabled]。
   Rule._({
     required this.kind,
+    this.enabled = true,
     required this.client,
     required String? scheme,
     required String? host,
@@ -119,10 +127,12 @@ final class Rule {
     Object? body,
     Map<String, Object?>? fields,
     List<JsonEdit>? edits,
-  }) : id = '',
+  }) : _facts = _RuleFacts(),
+       id = '',
+       externalKey = null,
+       scenario = null,
        hits = 0,
        version = 0,
-       enabled = true,
        name = name ?? kind.name,
        scheme = scheme?.toLowerCase(),
        host = host?.toLowerCase(),
@@ -184,24 +194,29 @@ final class Rule {
             Map.fromIterables(fields.keys, changes.map((edit) => edit.value)),
           );
     _edits = List.unmodifiable(changes);
-    _bytes = budget.bytes;
+    _definitionBytes = budget.bytes;
   }
 
-  /// 复用冻结后的条件和动作，命中时无需再次复制正文。
+  /// 复用冻结的条件和动作。调用方显式选择继承身份或为新增副本清空身份。
+  /// 仅导出副本可传入已校验的 [fill]，它只能补全原来未指定的目标。
   Rule._snapshot(
     Rule source, {
     required this.id,
     required this.version,
     required this.enabled,
     required this.hits,
-  }) : kind = source.kind,
+    this.externalKey,
+    this.scenario,
+    _Target? fill,
+  }) : _facts = fill == null ? source._facts : _RuleFacts(),
+       kind = source.kind,
        name = source.name,
-       client = source.client,
-       scheme = source.scheme,
-       host = source.host,
-       port = source.port,
-       method = source.method,
-       path = source.path,
+       client = source.client ?? fill?.client,
+       scheme = source.scheme ?? fill?.uri.scheme,
+       host = source.host ?? fill?.uri.host,
+       port = source.port ?? fill?.uri.port,
+       method = source.method ?? fill?.method,
+       path = source.path ?? fill?.uri.path,
        _query = source.query,
        times = source.times,
        priority = source.priority,
@@ -213,10 +228,31 @@ final class Rule {
        _fields = source.fields,
        _edits = source.edits,
        onResponse = source.onResponse,
-       _bytes = source._bytes;
+       _definitionBytes = fill == null
+           ? source._definitionBytes
+           : _filledBytes(source, fill);
+
+  /// 沿用原定义预算，仅增加补齐的字符串，不遍历查询条件或正文。
+  static int _filledBytes(Rule source, _Target fill) {
+    final budget = _JsonBudget()..consume(source._definitionBytes);
+    if (source.client == null && fill.client != null) {
+      budget.string(fill.client!);
+    }
+    if (source.method == null) budget.string(fill.method);
+    if (source.scheme == null) budget.string(fill.uri.scheme);
+    if (source.host == null) budget.string(fill.uri.host);
+    if (source.path == null) budget.string(fill.uri.path);
+    return budget.bytes;
+  }
 
   /// 规则标识，未注册的草稿为空。
   final String id;
+
+  /// 由批量导入建立的跨文件身份。手建规则和普通副本没有外部键。
+  final String? externalKey;
+
+  /// 只用于展示的场景标签，不参与请求匹配。
+  final String? scenario;
 
   /// 本版本的编号，命中次数变化不产生新版本。
   final int version;
@@ -227,7 +263,7 @@ final class Rule {
   /// 动作类型。
   final RuleKind kind;
 
-  /// 是否已启用。
+  /// 未注册时表示初始开关，注册后表示当前快照的开关。
   final bool enabled;
 
   /// 限制客户端名，省略时不限。
@@ -299,8 +335,14 @@ final class Rule {
   /// 由调用方提供的同步改写回调。
   final RewriteCallback? onResponse;
 
-  /// 在规则数据预算中占用的字节数。
-  late final int _bytes;
+  /// 条件和动作的字节数，生成新快照时复用。
+  late final int _definitionBytes;
+
+  /// 外部键和场景仅含 ASCII，按正文字符串相同的口径计入双引号。
+  int get _bytes =>
+      _definitionBytes +
+      (externalKey == null ? 0 : externalKey!.length + 2) +
+      (scenario == null ? 0 : scenario!.length + 2);
 
   /// 为每次模拟生成独立可写的正文。
   Object? mockBody() => _JsonBudget().copy(body);

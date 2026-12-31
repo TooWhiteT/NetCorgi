@@ -107,3 +107,16 @@ final class PrivacyConfig {
     return (uri: sanitized, pathHidden: false);
   }
 }
+
+/// 只遍历已校验深度的冻结 JSON，避免再次复制大正文。
+bool isSafeJsonValue(Object? value, PrivacyConfig privacy) => switch (value) {
+  String text => !text.contains(privacyPlaceholder),
+  Map<String, Object?> map => map.entries.every(
+    (entry) =>
+        !privacy.sensitive(entry.key) &&
+        !entry.key.contains(privacyPlaceholder) &&
+        isSafeJsonValue(entry.value, privacy),
+  ),
+  List values => values.every((item) => isSafeJsonValue(item, privacy)),
+  _ => true,
+};
